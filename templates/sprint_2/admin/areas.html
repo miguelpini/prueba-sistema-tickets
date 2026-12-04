@@ -134,17 +134,17 @@
                   {% endif %}
                 </td>
                 <td style="text-align: right; white-space: nowrap;">
-                  <div style="display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end;">
+                  <div style="display: inline-flex; gap: 6px; align-items: center;">
                     <button
                       type="button"
                       class="btn-secondary"
                       style="padding: 3px 8px; font-size: 11.5px;"
-                      onclick="openEditAreaModal(this)"
                       data-id="{{ a.id }}"
                       data-codigo="{{ a.codigo }}"
                       data-nombre="{{ a.nombre }}"
                       data-descripcion="{{ a.descripcion or '' }}"
                       data-estado="{{ a.estado }}"
+                      onclick="openEditAreaModal(this)"
                     >
                       Editar
                     </button>
@@ -230,17 +230,17 @@
                   {% endif %}
                 </td>
                 <td style="text-align: right; white-space: nowrap;">
-                  <div style="display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end;">
+                  <div style="display: inline-flex; gap: 6px; align-items: center;">
                     <button
                       type="button"
                       class="btn-secondary"
                       style="padding: 3px 8px; font-size: 11.5px;"
-                      onclick="openEditCategoriaModal(this)"
                       data-id="{{ c.id }}"
                       data-clave="{{ c.clave }}"
                       data-valor="{{ c.valor }}"
                       data-descripcion="{{ c.descripcion or '' }}"
                       data-estado="{{ c.estado }}"
+                      onclick="openEditCatModal(this)"
                     >
                       Editar
                     </button>
@@ -267,24 +267,24 @@
   </main>
 
   <!-- Modal: Editar Área -->
-  <div id="modal-edit-area" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-edit-area-title">
-    <div class="modal-box" style="max-width: 480px;">
+  <div id="modal-edit-area" class="modal-overlay">
+    <div class="modal-box">
       <div class="modal-header">
-        <h3 id="modal-edit-area-title" class="modal-title">Editar Área Industrial</h3>
-        <button type="button" class="modal-close" onclick="closeModal('modal-edit-area')" aria-label="Cerrar">&times;</button>
+        <h2 class="modal-title">Editar Área Industrial</h2>
+        <button type="button" class="modal-close" onclick="closeModal('modal-edit-area')">&times;</button>
       </div>
       <form id="edit_area_form" action="" method="POST">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
-          <div class="form-group" style="margin-bottom: 14px;">
+          <div class="form-group">
             <label class="form-label" for="edit_area_codigo">Código de Área *</label>
             <input type="text" id="edit_area_codigo" name="codigo" class="form-input" style="padding-left: 12px; text-transform: uppercase;" required>
           </div>
-          <div class="form-group" style="margin-bottom: 14px;">
+          <div class="form-group">
             <label class="form-label" for="edit_area_nombre">Nombre del Área *</label>
             <input type="text" id="edit_area_nombre" name="nombre" class="form-input" style="padding-left: 12px;" required>
           </div>
-          <div class="form-group" style="margin-bottom: 14px;">
+          <div class="form-group">
             <label class="form-label" for="edit_area_desc">Descripción</label>
             <textarea id="edit_area_desc" name="descripcion" class="form-input" rows="3" style="height: auto; padding: 10px 12px;"></textarea>
           </div>
@@ -305,24 +305,24 @@
   </div>
 
   <!-- Modal: Editar Categoría -->
-  <div id="modal-edit-categoria" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-edit-cat-title">
-    <div class="modal-box" style="max-width: 480px;">
+  <div id="modal-edit-categoria" class="modal-overlay">
+    <div class="modal-box">
       <div class="modal-header">
-        <h3 id="modal-edit-cat-title" class="modal-title">Editar Categoría de Servicio</h3>
-        <button type="button" class="modal-close" onclick="closeModal('modal-edit-categoria')" aria-label="Cerrar">&times;</button>
+        <h2 class="modal-title">Editar Categoría de Servicio</h2>
+        <button type="button" class="modal-close" onclick="closeModal('modal-edit-categoria')">&times;</button>
       </div>
       <form id="edit_cat_form" action="" method="POST">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="modal-body">
-          <div class="form-group" style="margin-bottom: 14px;">
+          <div class="form-group">
             <label class="form-label" for="edit_cat_valor">Nombre de Categoría *</label>
             <input type="text" id="edit_cat_valor" name="valor" class="form-input" style="padding-left: 12px;" required>
           </div>
-          <div class="form-group" style="margin-bottom: 14px;">
-            <label class="form-label" for="edit_cat_clave">Clave Corta</label>
-            <input type="text" id="edit_cat_clave" name="clave" class="form-input" style="padding-left: 12px; text-transform: uppercase;">
+          <div class="form-group">
+            <label class="form-label" for="edit_cat_clave">Clave Corta *</label>
+            <input type="text" id="edit_cat_clave" name="clave" class="form-input" style="padding-left: 12px; text-transform: uppercase;" required>
           </div>
-          <div class="form-group" style="margin-bottom: 14px;">
+          <div class="form-group">
             <label class="form-label" for="edit_cat_desc">Descripción</label>
             <textarea id="edit_cat_desc" name="descripcion" class="form-input" rows="3" style="height: auto; padding: 10px 12px;"></textarea>
           </div>
@@ -342,40 +342,6 @@
     </div>
   </div>
 
-  <script>
-    function openModal(id) {
-      var el = document.getElementById(id);
-      if (el) el.classList.add('active');
-    }
-    function closeModal(id) {
-      var el = document.getElementById(id);
-      if (el) el.classList.remove('active');
-    }
-    function openEditAreaModal(btn) {
-      var id = btn.getAttribute('data-id');
-      document.getElementById('edit_area_form').action = '/admin/areas/' + encodeURIComponent(id) + '/editar';
-      document.getElementById('edit_area_codigo').value = btn.getAttribute('data-codigo') || '';
-      document.getElementById('edit_area_nombre').value = btn.getAttribute('data-nombre') || '';
-      document.getElementById('edit_area_desc').value = btn.getAttribute('data-descripcion') || '';
-      document.getElementById('edit_area_estado').value = btn.getAttribute('data-estado') || 'Activo';
-      openModal('modal-edit-area');
-    }
-    function openEditCategoriaModal(btn) {
-      var id = btn.getAttribute('data-id');
-      document.getElementById('edit_cat_form').action = '/admin/categorias/' + encodeURIComponent(id) + '/editar';
-      document.getElementById('edit_cat_valor').value = btn.getAttribute('data-valor') || '';
-      document.getElementById('edit_cat_clave').value = btn.getAttribute('data-clave') || '';
-      document.getElementById('edit_cat_desc').value = btn.getAttribute('data-descripcion') || '';
-      document.getElementById('edit_cat_estado').value = btn.getAttribute('data-estado') || 'Activo';
-      openModal('modal-edit-categoria');
-    }
-    document.querySelectorAll('.modal-overlay').forEach(function (overlay) {
-      overlay.addEventListener('click', function (e) {
-        if (e.target === overlay) overlay.classList.remove('active');
-      });
-    });
-  </script>
-
   <footer class="page-footer">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="12" cy="12" r="10"></circle>
@@ -383,6 +349,27 @@
     </svg>
     <span>Zona horaria: {{ TIMEZONE_LABEL }}</span>
   </footer>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    function openEditAreaModal(btn) {
+      document.getElementById('edit_area_codigo').value = btn.dataset.codigo || '';
+      document.getElementById('edit_area_nombre').value = btn.dataset.nombre || '';
+      document.getElementById('edit_area_desc').value = btn.dataset.descripcion || '';
+      document.getElementById('edit_area_estado').value = btn.dataset.estado || 'Activo';
+      document.getElementById('edit_area_form').action = `/admin/areas/${btn.dataset.id}/editar`;
+      openModal('modal-edit-area');
+    }
+
+    function openEditCatModal(btn) {
+      document.getElementById('edit_cat_clave').value = btn.dataset.clave || '';
+      document.getElementById('edit_cat_valor').value = btn.dataset.valor || '';
+      document.getElementById('edit_cat_desc').value = btn.dataset.descripcion || '';
+      document.getElementById('edit_cat_estado').value = btn.dataset.estado || 'Activo';
+      document.getElementById('edit_cat_form').action = `/admin/categorias/${btn.dataset.id}/editar`;
+      openModal('modal-edit-categoria');
+    }
+  </script>
 
 </body>
 </html>

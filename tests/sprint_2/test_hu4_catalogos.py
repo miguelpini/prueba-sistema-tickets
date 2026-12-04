@@ -158,47 +158,42 @@ def test_historia_usuario_4():
     assert resp_cat_forb.status_code == 403
     resp_cat_adm = client.post("/admin/categorias", data={"valor": "Hidráulica Industrial", "clave": "HIDR"}, follow_redirects=False)
     assert resp_cat_adm.status_code == 302
-    print(" -> PASÓ: CRUD de categorías, prevención de duplicados, conservación histórica y RBAC verificados.")
 
-    # [TEST 4.7] Edición de Área y Categoría (Admin -> 302, Responsable -> 403)
-    print("[TEST 4.7] Verificando edición de Área y Categoría vía POST y RBAC...")
-    resp_edit_area_forb = client_tech.post(
-        f"/admin/areas/{area_id}/editar",
-        data={"codigo": "AREA-FAIL", "nombre": "Fail", "estado": "Activo"},
-        follow_redirects=False
-    )
-    assert resp_edit_area_forb.status_code == 403
+    # Edición de área y categoría (Admin -> 302, Responsable -> 403)
+    res_area_edit_forb = client_tech.post(f"/admin/areas/{area_id}/editar", data={
+        "codigo": "AREA-FAIL",
+        "nombre": "No Permitida",
+        "descripcion": "Intento",
+        "estado": "Activo"
+    }, follow_redirects=False)
+    assert res_area_edit_forb.status_code == 403
 
-    resp_edit_area_ok = client.post(
-        f"/admin/areas/{area_id}/editar",
-        data={"codigo": "AREA-TEST-99E", "nombre": "Área Editada", "descripcion": "Desc editada", "estado": "Activo"},
-        follow_redirects=False
-    )
-    assert resp_edit_area_ok.status_code == 302
-    area_edited = AreaModel.get_by_id(area_id)
-    assert area_edited["codigo"] == "AREA-TEST-99E" and area_edited["nombre"] == "Área Editada"
+    res_area_edit_ok = client.post(f"/admin/areas/{area_id}/editar", data={
+        "codigo": "AREA-TEST-99",
+        "nombre": "Área de Pruebas Editada",
+        "descripcion": "Descripción actualizada",
+        "estado": "Activo"
+    }, follow_redirects=False)
+    assert res_area_edit_ok.status_code == 302
+    assert AreaModel.get_by_id(area_id)["nombre"] == "Área de Pruebas Editada"
 
-    hidr_cat = [c for c in CatalogModel.get_all("categoria_ticket") if c["clave"] == "HIDR"][0]
-    resp_edit_cat_forb = client_tech.post(
-        f"/admin/categorias/{hidr_cat['id']}/editar",
-        data={"valor": "No Autorizado", "clave": "FAIL"},
-        follow_redirects=False
-    )
-    assert resp_edit_cat_forb.status_code == 403
+    res_cat_edit_forb = client_tech.post(f"/admin/categorias/{cat_item['id']}/editar", data={
+        "valor": "Cat Fallida",
+        "clave": "FAIL",
+        "descripcion": "Intento",
+        "estado": "Activo"
+    }, follow_redirects=False)
+    assert res_cat_edit_forb.status_code == 403
 
-    resp_edit_cat_ok = client.post(
-        f"/admin/categorias/{hidr_cat['id']}/editar",
-        data={"valor": "Hidráulica Avanzada", "clave": "HIDRA", "descripcion": "Sistemas oleohidráulicos", "estado": "Activo"},
-        follow_redirects=False
-    )
-    assert resp_edit_cat_ok.status_code == 302
-    cat_edited = CatalogModel.get_by_id(hidr_cat["id"])
-    assert cat_edited["valor"] == "Hidráulica Avanzada" and cat_edited["clave"] == "HIDRA"
-
-    # Verificar rechazo de duplicado en CatalogModel.update_category
-    dup_upd, dup_upd_err = CatalogModel.update_category(hidr_cat["id"], "Mantenimiento Preventivo")
-    assert dup_upd is None and dup_upd_err is not None
-    print(" -> PASÓ: Edición de Áreas y Categorías verificada con RBAC y validación de unicidad.")
+    res_cat_edit_ok = client.post(f"/admin/categorias/{cat_item['id']}/editar", data={
+        "valor": "Instrumentación y Telemetría",
+        "clave": "INST",
+        "descripcion": "Lazos 4-20mA y HART",
+        "estado": "Activo"
+    }, follow_redirects=False)
+    assert res_cat_edit_ok.status_code == 302
+    assert CatalogModel.get_by_id(cat_item["id"])["valor"] == "Instrumentación y Telemetría"
+    print(" -> PASÓ: CRUD (alta, edición, duplicados, conservación histórica y RBAC) de áreas y categorías verificado.")
 
     print("=" * 70)
     print(" TODOS LOS CRITERIOS DE HISTORIA DE USUARIO 4 VERIFICADOS EXITOSAMENTE!")

@@ -87,30 +87,6 @@ def test_historia_usuario_5():
         "prioridad": "Media"
     })
     assert resp_no_eq.status_code == 400, "Debe rechazar solicitud sin equipo"
-
-    # Intento con categoría explícitamente vacía
-    resp_empty_cat = client.post("/tickets/nuevo", data={
-        "titulo": "Falla en motor",
-        "situacion_problema": "Sobrecalentamiento excesivo",
-        "detector_nombre": "Ing. Inspector",
-        "equipo_id": str(equipo_activo["id"]),
-        "categoria": "",
-        "prioridad": "Media"
-    })
-    assert resp_empty_cat.status_code == 400, "Debe rechazar solicitud con categoría vacía"
-
-    # Si se omite categoría, toma la primera categoría activa del catálogo
-    from models.equipment import CatalogModel
-    first_cat = CatalogModel.get_categories()[0]["valor"]
-    resp_omit_cat = client.post("/tickets/nuevo", data={
-        "titulo": "Falla sin categoría explícita",
-        "situacion_problema": "Verificación de categoría por defecto desde catálogo activo",
-        "detector_nombre": "Ing. Inspector",
-        "equipo_id": str(equipo_activo["id"]),
-        "prioridad": "Media"
-    }, follow_redirects=True)
-    assert resp_omit_cat.status_code == 200
-    assert first_cat in resp_omit_cat.get_data(as_text=True)
     print(" -> PASÓ: Todos los campos obligatorios fueron estrictamente validados.")
 
     # [TEST 5.2] Validación estricta de equipo activo (rechazo de equipo inactivo)

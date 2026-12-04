@@ -36,18 +36,14 @@ if (-not $workingPython) {
     exit 1
 }
 
-$portListeners = Get-NetTCPConnection -LocalPort 5000 -State Listen -ErrorAction SilentlyContinue
-if ($portListeners) {
-    foreach ($conn in $portListeners) {
-        $proc = Get-Process -Id $conn.OwningProcess -ErrorAction SilentlyContinue
-        $procName = if ($proc) { $proc.ProcessName } else { "desconocido (PID $($conn.OwningProcess))" }
-        if ($proc -and $proc.ProcessName -match '^python|^py$') {
-            Write-Host "Deteniendo proceso Python previo en puerto 5000 ($procName, PID $($conn.OwningProcess))..." -ForegroundColor Yellow
-            Stop-Process -Id $conn.OwningProcess -Force -ErrorAction SilentlyContinue
-        } else {
-            Write-Host "[ERROR] El puerto 5000 está ocupado por otro proceso: '$procName' (PID $($conn.OwningProcess)). Deténgalo antes de continuar." -ForegroundColor Red
-            exit 1
-        }
+Get-NetTCPConnection -LocalPort 5000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
+    $proc = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue
+    if ($proc -and $proc.ProcessName -match '^python|^py$') {
+        Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue
+    } else {
+        $procName = if ($proc) { $proc.ProcessName } else { "desconocido" }
+        Write-Host "[ERROR] El puerto 5000 está ocupado por el proceso '$procName' (PID $($_.OwningProcess)). Detenga ese servicio antes de continuar." -ForegroundColor Red
+        exit 1
     }
 }
 

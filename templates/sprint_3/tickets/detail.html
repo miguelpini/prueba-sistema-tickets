@@ -169,6 +169,13 @@
                 {{ ticket.metricas_tiempo.tiempo_neto_texto }}
               </div>
             </div>
+
+            <div style="background: #fef2f2; padding: 12px; border-radius: 6px; border: 1px solid #fecaca;">
+              <span style="font-size: 11.5px; color: #b91c1c; font-weight: 600; text-transform: uppercase;">Tiempo Fuera de Servicio</span>
+              <div style="font-size: 16px; font-weight: 700; color: #991b1b; margin-top: 2px;">
+                {{ ticket.metricas_tiempo.tiempo_fuera_servicio_texto or '0 min' }}
+              </div>
+            </div>
           </div>
 
           {% if ticket.motivo_espera and ticket.estado == 'En Espera' %}
@@ -408,6 +415,14 @@
                 placeholder="Obligatorio para En Espera o Cancelación" 
                 style="padding-left: 12px; height: 38px;"
               >
+            </div>
+
+            <div class="form-group" style="margin-bottom: 12px;">
+              <input type="hidden" name="downtime_control" value="1">
+              <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12.5px; font-weight: 600; color: #334155;">
+                <input type="checkbox" name="equipo_fuera_servicio" value="1" {% if ticket.equipo_fuera_servicio %}checked{% endif %}>
+                <span>Equipo fuera de servicio (paro operativo)</span>
+              </label>
             </div>
 
             <button type="submit" class="btn-primary" style="width: 100%; justify-content: center;">

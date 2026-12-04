@@ -52,6 +52,8 @@ class AreaModel:
 
     @staticmethod
     def update_area(area_id: int, codigo: str, nombre: str, descripcion: str, estado: str):
+        if not AreaModel.get_by_id(area_id):
+            return None, "Área no encontrada."
         if not codigo or not codigo.strip():
             return None, "El código del área es obligatorio."
         if not nombre or not nombre.strip():
@@ -59,13 +61,9 @@ class AreaModel:
 
         clean_codigo = codigo.strip().upper()
         clean_nombre = nombre.strip()
+        clean_estado = estado if estado in ("Activo", "Inactivo") else "Activo"
 
         conn = get_db_connection()
-        current = conn.execute("SELECT id FROM areas WHERE id = ?;", (area_id,)).fetchone()
-        if not current:
-            conn.close()
-            return None, "Área no encontrada."
-        clean_estado = estado if estado in ("Activo", "Inactivo") else "Activo"
         existing = conn.execute(
             "SELECT id FROM areas WHERE (lower(codigo) = lower(?) OR lower(nombre) = lower(?)) AND id != ?;",
             (clean_codigo, clean_nombre, area_id)
@@ -210,9 +208,9 @@ class EquipmentModel:
 
         if area_id:
             try:
-                area_val = int(area_id)
+                area_int = int(area_id)
                 query += " AND e.area_id = ?"
-                params.append(area_val)
+                params.append(area_int)
             except (ValueError, TypeError):
                 pass
 
@@ -513,29 +511,31 @@ class CatalogModel:
 
     @staticmethod
     def update_category(cat_id: int, valor: str, descripcion: str = "", estado: str = "Activo", clave: str = None) -> tuple[dict | None, str | None]:
-        """Actualiza una categoría de servicio validando unicidad y datos obligatorios (HU-04)."""
-        existing_cat = CatalogModel.get_by_id(cat_id)
-        if not existing_cat or existing_cat.get("tipo") != "categoria_ticket":
+        """Actualiza una categoría existente validando duplicados y conservando histórico (HU-04)."""
+        existing_item = CatalogModel.get_by_id(cat_id)
+        if not existing_item or existing_item.get("tipo") != "categoria_ticket":
             return None, "Categoría no encontrada."
 
         clean_valor = (valor or "").strip()
+        clean_desc = (descripcion or "").strip()
+        clean_estado = estado if estado in ("Activo", "Inactivo") else "Activo"
+
         if not clean_valor or len(clean_valor) < 3:
             return None, "El nombre de la categoría es obligatorio (mínimo 3 caracteres)."
 
-        clean_desc = (descripcion or "").strip()
-        clean_estado = estado if estado in ("Activo", "Inactivo") else existing_cat["estado"]
         if clave and clave.strip():
             clean_clave = re.sub(r"[^A-Z0-9_]", "", clave.strip().upper().replace(" ", "_"))
         else:
-            clean_clave = existing_cat["clave"]
+            clean_clave = existing_item.get("clave") or re.sub(r"[^A-Z0-9_]", "", clean_valor.upper().replace(" ", "_"))[:24]
+
         if not clean_clave:
-            clean_clave = re.sub(r"[^A-Z0-9_]", "", clean_valor.upper().replace(" ", "_"))[:24] or f"CAT_{cat_id}"
+            clean_clave = f"CAT_{int(now_mx().timestamp()) % 10000}"
 
         conn = get_db_connection()
         try:
             dup = conn.execute(
-                "SELECT id FROM catalogos WHERE tipo = ? AND (lower(valor) = lower(?) OR lower(clave) = lower(?)) AND id != ?;",
-                (existing_cat["tipo"], clean_valor, clean_clave, cat_id)
+                "SELECT id FROM catalogos WHERE tipo = 'categoria_ticket' AND (lower(valor) = lower(?) OR lower(clave) = lower(?)) AND id != ?;",
+                (clean_valor, clean_clave, cat_id)
             ).fetchone()
             if dup:
                 return None, f"Ya existe otra categoría con el nombre '{clean_valor}' o clave '{clean_clave}'."

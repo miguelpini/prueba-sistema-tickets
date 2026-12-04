@@ -70,8 +70,19 @@ app.jinja_env.auto_reload = True
 app.jinja_env.cache = {}
 
 def get_csrf_token() -> str:
-    """Retorna el token CSRF almacenado en la sesión actual."""
+    """Genera o retorna el token CSRF vinculado a la sesión actual."""
     return session.setdefault("_csrf_token", secrets.token_hex(32))
+
+@app.before_request
+def csrf_protect():
+    """Valida el token CSRF en peticiones mutadoras salvo en TESTING sin ENFORCE_CSRF_IN_TESTS."""
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        if app.config.get("TESTING", False) and not app.config.get("ENFORCE_CSRF_IN_TESTS", False):
+            return
+        token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token") or ""
+        expected = session.get("_csrf_token") or ""
+        if not expected or not token or not secrets.compare_digest(str(token), str(expected)):
+            abort(403)
 
 # Inyección de variables corporativas globales en las plantillas Jinja2
 @app.context_processor
@@ -82,17 +93,6 @@ def inject_globals():
         "TIMEZONE_LABEL": TIMEZONE_LABEL,
         "csrf_token": get_csrf_token
     }
-
-@app.before_request
-def csrf_protect():
-    """Protege peticiones que modifican estado contra CSRF."""
-    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
-        if app.config.get("TESTING", False) and not app.config.get("ENFORCE_CSRF_IN_TESTS", False):
-            return
-        session_token = session.get("_csrf_token") or ""
-        req_token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token") or ""
-        if not session_token or not req_token or not secrets.compare_digest(session_token, req_token):
-            abort(403)
 
 # Evitar caché del navegador para asegurar renderizado en tiempo real de plantillas y alertas
 @app.after_request
@@ -165,7 +165,7 @@ def login():
                 has_error=True
             ), 401
 
-        # Inicio de sesión exitoso con token de sesión revocable
+        # Inicio de sesión exitoso con sesión revocable en servidor
         token = create_session(target_user["id"], target_user["rol"])
         session.permanent = True
         session["user_id"] = target_user["id"]
@@ -422,13 +422,13 @@ def admin_areas():
     if request.args.get("msg") == "area_created":
         success_msg = "Área registrada exitosamente."
     elif request.args.get("msg") == "area_updated":
-        success_msg = "Área actualizada exitosamente."
+        success_msg = "Datos del área actualizados correctamente."
     elif request.args.get("msg") == "status_changed":
         success_msg = "Estado del área actualizado correctamente."
     elif request.args.get("msg") == "cat_created":
         success_msg = "Categoría de servicio registrada exitosamente."
     elif request.args.get("msg") == "cat_updated":
-        success_msg = "Categoría de servicio actualizada exitosamente."
+        success_msg = "Datos de la categoría actualizados correctamente."
     elif request.args.get("msg") == "cat_status_changed":
         success_msg = "Estado de la categoría actualizado correctamente."
 
@@ -436,9 +436,11 @@ def admin_areas():
 
 @app.route("/admin/areas/<int:area_id>/editar", methods=["POST"])
 def admin_area_edit(area_id):
-    """Edición de área industrial (Admin - HU-04)."""
+    """Edición de área industrial existente (Admin - HU-04)."""
     user = get_logged_user()
-    if not user or user["rol"] != "Admin":
+    if not user:
+        return redirect(url_for("login", notice="logged_out"))
+    if user["rol"] != "Admin":
         abort(403)
 
     codigo = request.form.get("codigo") or ""
@@ -481,9 +483,11 @@ def admin_categoria_create():
 
 @app.route("/admin/categorias/<int:cat_id>/editar", methods=["POST"])
 def admin_categoria_edit(cat_id):
-    """Edición de categoría de servicio (Admin - HU-04)."""
+    """Edición de categoría de servicio existente (Admin - HU-04)."""
     user = get_logged_user()
-    if not user or user["rol"] != "Admin":
+    if not user:
+        return redirect(url_for("login", notice="logged_out"))
+    if user["rol"] != "Admin":
         abort(403)
 
     valor = request.form.get("valor") or ""
@@ -596,13 +600,10 @@ def ticket_create():
         situacion = request.form.get("situacion_problema") or ""
         detector = request.form.get("detector_nombre") or ""
         equipo_id_raw = request.form.get("equipo_id")
-        raw_categoria = request.form.get("categoria")
-        if raw_categoria is None:
-            categoria = categorias[0]["valor"] if categorias else ""
-        else:
-            categoria = raw_categoria.strip()
+        categoria = request.form.get("categoria") or "Automatización Industrial"
         prioridad = request.form.get("prioridad") or "Media"
         ubicacion = request.form.get("ubicacion_equipo") or ""
+        equipo_fuera_servicio = request.form.get("equipo_fuera_servicio") in ("1", "on", "true", "True")
 
         resp_id = None
         if user["rol"] == "Admin":
@@ -629,7 +630,8 @@ def ticket_create():
             solicitante_id=user["id"],
             responsable_id=resp_id,
             ubicacion_equipo=ubicacion,
-            archivos=archivos
+            archivos=archivos,
+            equipo_fuera_servicio=equipo_fuera_servicio
         )
         if err:
             return render_template(
@@ -747,9 +749,15 @@ def ticket_attach_file(id):
 
     ticket = TicketModel.get_by_id(id)
     if not ticket:
-        abort(404)
+        return render_template("errors/404.html", user=user, title="Ticket no encontrado", message=f"El ticket #{id} no existe en el sistema."), 404
     if not TicketModel.user_can_view(user, ticket):
-        abort(403)
+        return render_template(
+            "errors/403.html",
+            user=user,
+            title="Operación Indebida Rechazada",
+            message="No tienes autorización para adjuntar archivos en este ticket.",
+            back_url="/tickets"
+        ), 403
 
     file_obj = request.files.get("archivo")
     _, err = TicketModel.add_attachment_to_ticket(id, user, file_obj)
@@ -800,8 +808,15 @@ def ticket_status(id):
     comentario = request.form.get("comentario") or ""
     rel_raw = request.form.get("ticket_relacionado_id")
     rel_id = int(rel_raw) if rel_raw and rel_raw.isdigit() else None
+    eq_fs = None
+    if request.form.get("downtime_control") == "1":
+        eq_fs = request.form.get("equipo_fuera_servicio") in ("1", "on", "true", "True")
 
-    ok, err = TicketModel.update_status(id, new_status, user, comentario, ticket_relacionado_id=rel_id)
+    ok, err = TicketModel.update_status(
+        id, new_status, user, comentario,
+        ticket_relacionado_id=rel_id,
+        equipo_fuera_servicio=eq_fs
+    )
     if not ok:
         return redirect(url_for("ticket_detail", id=id, err=err))
     return redirect(url_for("ticket_detail", id=id, msg="status_updated"))
@@ -846,9 +861,15 @@ def ticket_comment_route(id):
 
     ticket = TicketModel.get_by_id(id)
     if not ticket:
-        abort(404)
+        return render_template("errors/404.html", user=user, title="Ticket no encontrado", message=f"El ticket #{id} no existe en el sistema."), 404
     if not TicketModel.user_can_view(user, ticket):
-        abort(403)
+        return render_template(
+            "errors/403.html",
+            user=user,
+            title="Operación Indebida Rechazada",
+            message="No tienes autorización para comentar en este ticket.",
+            back_url="/tickets"
+        ), 403
 
     comentario = request.form.get("comentario") or ""
     archivo = request.files.get("archivo") if "archivo" in request.files else None
@@ -1035,10 +1056,8 @@ if __name__ == "__main__":
         sys.exit(0)
 
     if "--test" in args or "--tests" in args:
-        from tests.run_sprint_1 import main as run_s1
-        from tests.run_sprint_2 import main as run_s2
-        run_s1()
-        run_s2()
+        from tests.run_all_tests import main as run_tests
+        run_tests()
         sys.exit(0)
 
     login_url = f"http://{SERVER_HOST}:{SERVER_PORT}/login"
@@ -1051,8 +1070,10 @@ if __name__ == "__main__":
         print("   [2] Terminal Local / Consola (Iniciar sesión y operar en esta terminal)")
         print("   [3] Ejecutar Pruebas SPRINT 1 (HU-01 a HU-03: Seguridad, Roles y Usuarios)")
         print("   [4] Ejecutar Pruebas SPRINT 2 (HU-04 a HU-06: Catálogos, Equipos, Solicitudes y Filtros)")
+        print("   [5] Ejecutar Pruebas SPRINT 3 (HU-07 a HU-09: Atención, FSM, Tiempos y Bitácora)")
+        print("   [6] Ejecutar Pruebas de TODOS los Sprints (HU-01 a HU-09)")
         print("  --------------------------------------------------------------------------")
-        choice = input("  Opción [1-4] (Presione ENTER para Servidor Web): ").strip()
+        choice = input("  Opción [1-6] (Presione ENTER para Servidor Web): ").strip()
 
         if choice == "2":
             import terminal_app
@@ -1065,6 +1086,14 @@ if __name__ == "__main__":
         elif choice == "4":
             from tests.run_sprint_2 import main as run_s2
             run_s2()
+            sys.exit(0)
+        elif choice == "5":
+            from tests.run_sprint_3 import main as run_s3
+            run_s3()
+            sys.exit(0)
+        elif choice == "6":
+            from tests.run_all_tests import main as run_tests
+            run_tests()
             sys.exit(0)
 
     # Modo Servidor Web Flask

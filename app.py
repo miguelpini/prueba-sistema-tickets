@@ -210,6 +210,305 @@ def dashboard():
     return render_template("dashboard.html", user=user, stats=stats, recent_tickets=recent_tickets)
 
 # =========================================================================
+# HISTORIA DE USUARIO 4: CATÁLOGOS Y EQUIPOS
+# =========================================================================
+
+@app.route("/equipos")
+def equipos_list():
+    """Listado y consulta de equipos (HU-04). Visible para participantes y administrable por Admin."""
+    user = get_logged_user()
+    if not user:
+        return redirect(url_for("login", notice="logged_out"))
+
+    search = request.args.get("q")
+    area_id = request.args.get("area_id")
+    estado = request.args.get("estado")
+
+    # Si es usuario no-admin y no filtra estado, puede ver activos o todos
+    equipos = EquipmentModel.get_all(search=search, area_id=area_id, estado=estado)
+    areas = AreaModel.get_all()
+
+    success_msg = None
+    msg_param = request.args.get("msg")
+    if msg_param == "created":
+        success_msg = "Equipo registrado exitosamente en el catálogo."
+    elif msg_param == "updated":
+        success_msg = "Datos del equipo y periodicidad preventiva actualizados correctamente."
+    elif msg_param == "status_changed":
+        success_msg = "Estado del equipo modificado. Se conservan todas las referencias históricas."
+
+    return render_template(
+        "equipos/list.html",
+        user=user,
+        equipos=equipos,
+        areas=areas,
+        search=search or "",
+        area_filter=area_id or "",
+        estado_filter=estado or "",
+        success_msg=success_msg,
+        error_msg=request.args.get("err")
+    )
+
+@app.route("/equipos/nuevo", methods=["GET", "POST"])
+def equipo_create():
+    """Alta de nuevo equipo en el catálogo con periodicidad preventiva (Admin - HU-04)."""
+    user = get_logged_user()
+    if not user:
+        return redirect(url_for("login", notice="logged_out"))
+    if user["rol"] != "Admin":
+        abort(403)
+
+    areas = AreaModel.get_all()
+
+    if request.method == "POST":
+        codigo = request.form.get("codigo") or ""
+        nombre = request.form.get("nombre") or ""
+        marca = request.form.get("marca") or ""
+        modelo = request.form.get("modelo") or ""
+        numero_serie = request.form.get("numero_serie") or ""
+        area_id = request.form.get("area_id") or ""
+        ubicacion = request.form.get("ubicacion_especifica") or ""
+        periodicidad = request.form.get("periodicidad_dias") or 90
+        fecha_ultimo = request.form.get("fecha_ultimo_mantenimiento") or ""
+        estado = request.form.get("estado") or "Activo"
+
+        eq, err = EquipmentModel.create_equipment(
+            codigo=codigo,
+            nombre=nombre,
+            marca=marca,
+            modelo=modelo,
+            numero_serie=numero_serie,
+            area_id=int(area_id) if area_id and str(area_id).isdigit() else None,
+            ubicacion_especifica=ubicacion,
+            periodicidad_dias=periodicidad,
+            fecha_ultimo_mantenimiento=fecha_ultimo,
+            estado=estado
+        )
+        if err:
+            return render_template(
+                "equipos/form.html",
+                user=user,
+                areas=areas,
+                form_title="Registrar Nuevo Equipo Industrial",
+                form_action="/equipos/nuevo",
+                eq=None,
+                error_msg=err,
+                form_codigo=codigo,
+                form_nombre=nombre,
+                form_marca=marca,
+                form_modelo=modelo,
+                form_serie=numero_serie,
+                form_area_id=area_id,
+                form_ubicacion=ubicacion,
+                form_periodicidad=periodicidad,
+                form_fecha_ultimo=fecha_ultimo,
+                form_estado=estado
+            ), 400
+
+        return redirect(url_for("equipos_list", msg="created"))
+
+    return render_template(
+        "equipos/form.html",
+        user=user,
+        areas=areas,
+        form_title="Registrar Nuevo Equipo Industrial",
+        form_action="/equipos/nuevo",
+        eq=None,
+        error_msg=None
+    )
+
+@app.route("/equipos/<int:id>/editar", methods=["GET", "POST"])
+def equipo_edit(id):
+    """Edición de equipo y ajuste de periodicidad preventiva (Admin - HU-04)."""
+    user = get_logged_user()
+    if not user:
+        return redirect(url_for("login", notice="logged_out"))
+    if user["rol"] != "Admin":
+        abort(403)
+
+    eq = EquipmentModel.get_by_id(id)
+    if not eq:
+        abort(404)
+
+    areas = AreaModel.get_all()
+
+    if request.method == "POST":
+        codigo = request.form.get("codigo") or ""
+        nombre = request.form.get("nombre") or ""
+        marca = request.form.get("marca") or ""
+        modelo = request.form.get("modelo") or ""
+        numero_serie = request.form.get("numero_serie") or ""
+        area_id = request.form.get("area_id") or ""
+        ubicacion = request.form.get("ubicacion_especifica") or ""
+        periodicidad = request.form.get("periodicidad_dias") or 90
+        fecha_ultimo = request.form.get("fecha_ultimo_mantenimiento") or ""
+        estado = request.form.get("estado") or "Activo"
+
+        _, err = EquipmentModel.update_equipment(
+            equipment_id=id,
+            codigo=codigo,
+            nombre=nombre,
+            marca=marca,
+            modelo=modelo,
+            numero_serie=numero_serie,
+            area_id=int(area_id) if area_id and str(area_id).isdigit() else eq["area_id"],
+            ubicacion_especifica=ubicacion,
+            periodicidad_dias=periodicidad,
+            fecha_ultimo_mantenimiento=fecha_ultimo,
+            estado=estado
+        )
+        if err:
+            return render_template(
+                "equipos/form.html",
+                user=user,
+                areas=areas,
+                form_title="Editar Equipo Industrial",
+                form_action=f"/equipos/{id}/editar",
+                eq=eq,
+                error_msg=err
+            ), 400
+
+        return redirect(url_for("equipos_list", msg="updated"))
+
+    return render_template(
+        "equipos/form.html",
+        user=user,
+        areas=areas,
+        form_title="Editar Equipo Industrial",
+        form_action=f"/equipos/{id}/editar",
+        eq=eq,
+        error_msg=None
+    )
+
+@app.route("/equipos/<int:id>/toggle-status", methods=["POST"])
+def equipo_toggle_status(id):
+    """Activar/desactivar equipo conservando referencias históricas (Admin - HU-04)."""
+    user = get_logged_user()
+    if not user:
+        return redirect(url_for("login", notice="logged_out"))
+    if user["rol"] != "Admin":
+        abort(403)
+
+    _, err = EquipmentModel.toggle_status(id)
+    if err:
+        return redirect(url_for("equipos_list", err=err))
+    return redirect(url_for("equipos_list", msg="status_changed"))
+
+@app.route("/admin/areas", methods=["GET", "POST"])
+def admin_areas():
+    """Mantenimiento de catálogo de áreas industriales (Admin - HU-04)."""
+    user = get_logged_user()
+    if not user:
+        return redirect(url_for("login", notice="logged_out"))
+    if user["rol"] != "Admin":
+        abort(403)
+
+    if request.method == "POST":
+        codigo = request.form.get("codigo") or ""
+        nombre = request.form.get("nombre") or ""
+        desc = request.form.get("descripcion") or ""
+        estado = request.form.get("estado") or "Activo"
+
+        _, err = AreaModel.create_area(codigo, nombre, desc, estado)
+        if err:
+            areas = AreaModel.get_all()
+            categorias = CatalogModel.get_all("categoria_ticket")
+            return render_template("admin/areas.html", user=user, areas=areas, categorias=categorias, error_msg=err), 400
+        return redirect(url_for("admin_areas", msg="area_created"))
+
+    areas = AreaModel.get_all()
+    categorias = CatalogModel.get_all("categoria_ticket")
+    success_msg = None
+    if request.args.get("msg") == "area_created":
+        success_msg = "Área registrada exitosamente."
+    elif request.args.get("msg") == "area_updated":
+        success_msg = "Área actualizada exitosamente."
+    elif request.args.get("msg") == "status_changed":
+        success_msg = "Estado del área actualizado correctamente."
+    elif request.args.get("msg") == "cat_created":
+        success_msg = "Categoría de servicio registrada exitosamente."
+    elif request.args.get("msg") == "cat_updated":
+        success_msg = "Categoría de servicio actualizada exitosamente."
+    elif request.args.get("msg") == "cat_status_changed":
+        success_msg = "Estado de la categoría actualizado correctamente."
+
+    return render_template("admin/areas.html", user=user, areas=areas, categorias=categorias, success_msg=success_msg, error_msg=request.args.get("err"))
+
+@app.route("/admin/areas/<int:area_id>/editar", methods=["POST"])
+def admin_area_edit(area_id):
+    """Edición de área industrial (Admin - HU-04)."""
+    user = get_logged_user()
+    if not user or user["rol"] != "Admin":
+        abort(403)
+
+    codigo = request.form.get("codigo") or ""
+    nombre = request.form.get("nombre") or ""
+    desc = request.form.get("descripcion") or ""
+    estado = request.form.get("estado") or "Activo"
+
+    _, err = AreaModel.update_area(area_id, codigo, nombre, desc, estado)
+    if err:
+        return redirect(url_for("admin_areas", err=err))
+    return redirect(url_for("admin_areas", msg="area_updated"))
+
+@app.route("/admin/areas/<int:id>/toggle-status", methods=["POST"])
+def admin_area_toggle(id):
+    user = get_logged_user()
+    if not user or user["rol"] != "Admin":
+        abort(403)
+
+    _, err = AreaModel.toggle_status(id)
+    if err:
+        return redirect(url_for("admin_areas", err=err))
+    return redirect(url_for("admin_areas", msg="status_changed"))
+
+@app.route("/admin/categorias", methods=["POST"])
+def admin_categoria_create():
+    """Alta de categorías de servicio (HU-04)."""
+    user = get_logged_user()
+    if not user or user["rol"] != "Admin":
+        abort(403)
+
+    valor = request.form.get("valor") or ""
+    clave = request.form.get("clave") or ""
+    desc = request.form.get("descripcion") or ""
+    estado = request.form.get("estado") or "Activo"
+
+    _, err = CatalogModel.create_item("categoria_ticket", valor, desc, estado, clave)
+    if err:
+        return redirect(url_for("admin_areas", err=err))
+    return redirect(url_for("admin_areas", msg="cat_created"))
+
+@app.route("/admin/categorias/<int:cat_id>/editar", methods=["POST"])
+def admin_categoria_edit(cat_id):
+    """Edición de categoría de servicio (Admin - HU-04)."""
+    user = get_logged_user()
+    if not user or user["rol"] != "Admin":
+        abort(403)
+
+    valor = request.form.get("valor") or ""
+    clave = request.form.get("clave") or ""
+    desc = request.form.get("descripcion") or ""
+    estado = request.form.get("estado") or "Activo"
+
+    _, err = CatalogModel.update_category(cat_id, valor, desc, estado, clave)
+    if err:
+        return redirect(url_for("admin_areas", err=err))
+    return redirect(url_for("admin_areas", msg="cat_updated"))
+
+@app.route("/admin/categorias/<int:id>/toggle-status", methods=["POST"])
+def admin_categoria_toggle(id):
+    """Activa o desactiva una categoría preservando histórico de tickets (HU-04)."""
+    user = get_logged_user()
+    if not user or user["rol"] != "Admin":
+        abort(403)
+
+    _, err = CatalogModel.toggle_status(id)
+    if err:
+        return redirect(url_for("admin_areas", err=err))
+    return redirect(url_for("admin_areas", msg="cat_status_changed"))
+
+# =========================================================================
 # HISTORIA DE USUARIO 5 Y 6: SOLICITUD DE TICKETS Y CONSULTA AVANZADA
 # =========================================================================
 
@@ -297,7 +596,11 @@ def ticket_create():
         situacion = request.form.get("situacion_problema") or ""
         detector = request.form.get("detector_nombre") or ""
         equipo_id_raw = request.form.get("equipo_id")
-        categoria = request.form.get("categoria") or "Automatización Industrial"
+        raw_categoria = request.form.get("categoria")
+        if raw_categoria is None:
+            categoria = categorias[0]["valor"] if categorias else ""
+        else:
+            categoria = raw_categoria.strip()
         prioridad = request.form.get("prioridad") or "Media"
         ubicacion = request.form.get("ubicacion_equipo") or ""
 
@@ -442,6 +745,12 @@ def ticket_attach_file(id):
     if not user:
         return redirect(url_for("login", notice="logged_out"))
 
+    ticket = TicketModel.get_by_id(id)
+    if not ticket:
+        abort(404)
+    if not TicketModel.user_can_view(user, ticket):
+        abort(403)
+
     file_obj = request.files.get("archivo")
     _, err = TicketModel.add_attachment_to_ticket(id, user, file_obj)
     if err:
@@ -534,6 +843,12 @@ def ticket_comment_route(id):
     user = get_logged_user()
     if not user:
         return redirect(url_for("login", notice="logged_out"))
+
+    ticket = TicketModel.get_by_id(id)
+    if not ticket:
+        abort(404)
+    if not TicketModel.user_can_view(user, ticket):
+        abort(403)
 
     comentario = request.form.get("comentario") or ""
     archivo = request.files.get("archivo") if "archivo" in request.files else None
@@ -720,8 +1035,10 @@ if __name__ == "__main__":
         sys.exit(0)
 
     if "--test" in args or "--tests" in args:
-        from tests.run_sprint_1 import main as run_tests
-        run_tests()
+        from tests.run_sprint_1 import main as run_s1
+        from tests.run_sprint_2 import main as run_s2
+        run_s1()
+        run_s2()
         sys.exit(0)
 
     login_url = f"http://{SERVER_HOST}:{SERVER_PORT}/login"
@@ -733,8 +1050,9 @@ if __name__ == "__main__":
         print("   [1] Servidor Web Flask (Inicia en http://127.0.0.1:5000 y abre pantalla de login)")
         print("   [2] Terminal Local / Consola (Iniciar sesión y operar en esta terminal)")
         print("   [3] Ejecutar Pruebas SPRINT 1 (HU-01 a HU-03: Seguridad, Roles y Usuarios)")
+        print("   [4] Ejecutar Pruebas SPRINT 2 (HU-04 a HU-06: Catálogos, Equipos, Solicitudes y Filtros)")
         print("  --------------------------------------------------------------------------")
-        choice = input("  Opción [1-3] (Presione ENTER para Servidor Web): ").strip()
+        choice = input("  Opción [1-4] (Presione ENTER para Servidor Web): ").strip()
 
         if choice == "2":
             import terminal_app
@@ -743,6 +1061,10 @@ if __name__ == "__main__":
         elif choice == "3":
             from tests.run_sprint_1 import main as run_s1
             run_s1()
+            sys.exit(0)
+        elif choice == "4":
+            from tests.run_sprint_2 import main as run_s2
+            run_s2()
             sys.exit(0)
 
     # Modo Servidor Web Flask

@@ -29,7 +29,9 @@
         <ul class="nav-links">
           <li><a href="/dashboard" class="nav-link active">Dashboard</a></li>
           <li><a href="/tickets" class="nav-link">Tickets</a></li>
+          <li><a href="/equipos" class="nav-link">Equipos</a></li>
           {% if user.rol == "Admin" %}
+          <li><a href="/admin/areas" class="nav-link">Catálogos / Áreas</a></li>
           <li><a href="/admin/usuarios" class="nav-link">Gestión de Usuarios</a></li>
           {% endif %}
         </ul>
@@ -221,8 +223,12 @@
                   <span class="badge-status status-en-espera"><span class="badge-status-dot"></span>En Espera</span>
                 {% elif t.estado == "Resuelto" %}
                   <span class="badge-status status-resuelto"><span class="badge-status-dot"></span>Resuelto</span>
+                {% elif t.estado == "Cancelado" %}
+                  <span class="badge-status" style="background: #fef2f2; color: #991b1b; border: 1px solid #fecaca;"><span class="badge-status-dot" style="background: #ef4444;"></span>Cancelado</span>
+                {% elif t.estado == "Duplicado" %}
+                  <span class="badge-status" style="background: #f5f3ff; color: #6b21a8; border: 1px solid #ddd6fe;"><span class="badge-status-dot" style="background: #a855f7;"></span>Duplicado</span>
                 {% else %}
-                  <span class="badge-status status-cerrado"><span class="badge-status-dot"></span>Cerrado</span>
+                  <span class="badge-status status-cerrado"><span class="badge-status-dot"></span>{{ t.estado }}</span>
                 {% endif %}
               </td>
               <td style="font-size: 13px;">{{ t.solicitante_nombre }}</td>

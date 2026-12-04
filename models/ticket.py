@@ -405,7 +405,7 @@ class TicketModel:
             return None, "La prioridad seleccionada no es válida (debe ser Baja, Media, Alta o Urgente)."
 
         if not clean_categoria:
-            clean_categoria = "Mantenimiento General"
+            return None, "Debe seleccionar una categoría de servicio válida."
 
         conn = get_db_connection()
         try:

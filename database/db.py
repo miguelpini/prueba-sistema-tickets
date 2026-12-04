@@ -147,9 +147,9 @@ class _PgCompatConnection:
 
 
 def is_postgres() -> bool:
-    """Retorna True si DATABASE_URL apunta a una base de datos PostgreSQL."""
+    """Retorna True si la configuración activa apunta a PostgreSQL."""
     db_url = DATABASE_URL or os.environ.get("DATABASE_URL") or ""
-    return db_url.startswith("postgres")
+    return bool(db_url.startswith("postgres"))
 
 
 def get_db_connection():
@@ -171,7 +171,7 @@ def get_db_connection():
                 return _PgCompatConnection(conn)
             except ImportError as exc:
                 raise RuntimeError(
-                    "DATABASE_URL está configurado para PostgreSQL, pero no se pudo importar psycopg2 ni psycopg."
+                    "DATABASE_URL apunta a PostgreSQL, pero no se encontró el driver 'psycopg2' ni 'psycopg'."
                 ) from exc
 
     os.makedirs(DATABASE_PATH.parent, exist_ok=True)

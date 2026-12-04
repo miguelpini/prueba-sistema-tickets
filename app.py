@@ -1,7 +1,7 @@
 import os
 import sys
-import datetime
 import secrets
+import datetime
 import webbrowser
 import threading
 from pathlib import Path
@@ -23,7 +23,7 @@ for sp in site_candidates:
         sys.path.insert(0, str(sp))
 
 try:
-    from flask import Flask, render_template, request, redirect, url_for, session, abort, send_from_directory
+    from flask import Flask, render_template, request, redirect, url_for, session, abort, send_from_directory, jsonify, Response
     from werkzeug.exceptions import RequestEntityTooLarge
     HAS_FLASK = True
 except ImportError:
@@ -36,15 +36,18 @@ except ImportError:
 
 from config import (
     SECRET_KEY, SESSION_MAX_AGE, SERVER_HOST, SERVER_PORT, COMPANY_NAME, SYSTEM_NAME, 
-    TIMEZONE_LABEL, UPLOAD_FOLDER, MAX_CONTENT_LENGTH
+    TIMEZONE_LABEL, UPLOAD_FOLDER, MAX_CONTENT_LENGTH, now_mx
 )
 from database.db import init_db
 from models.user import UserModel
-from models.ticket import TicketModel
+from models.ticket import TicketModel, ReportsModel
 from models.equipment import EquipmentModel, AreaModel, CatalogModel
 from auth.security import (
-    verify_password, create_session, parse_and_validate_session,
-    revoke_session, revoke_all_user_sessions
+    verify_password,
+    create_session,
+    parse_and_validate_session,
+    revoke_session,
+    revoke_all_user_sessions,
 )
 
 # Inicialización de la aplicación Flask
@@ -58,30 +61,30 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = os.environ.get("SESSION_COOKIE_SECURE", "").lower() in ("1", "true", "yes")
 app.config["PERMANENT_SESSION_LIFETIME"] = datetime.timedelta(seconds=SESSION_MAX_AGE)
 
-# Configuración del cargador de plantillas dividido por Sprints (Sprint 1, Sprint 2, Sprint 3)
+# Configuración del cargador de plantillas dividido por Sprints (Sprint 1 a 4)
 import jinja2
 app.jinja_loader = jinja2.ChoiceLoader([
-    jinja2.FileSystemLoader(str(BASE_DIR / "templates")),
-    jinja2.FileSystemLoader(str(BASE_DIR / "templates" / "sprint_1")),
+    jinja2.FileSystemLoader(str(BASE_DIR / "templates" / "sprint_4")),
     jinja2.FileSystemLoader(str(BASE_DIR / "templates" / "sprint_2")),
-    jinja2.FileSystemLoader(str(BASE_DIR / "templates" / "sprint_3")),
+    jinja2.FileSystemLoader(str(BASE_DIR / "templates" / "sprint_1")),
+    jinja2.FileSystemLoader(str(BASE_DIR / "templates")),
 ])
 app.jinja_env.auto_reload = True
 app.jinja_env.cache = {}
 
-def get_csrf_token() -> str:
-    """Genera o retorna el token CSRF vinculado a la sesión actual."""
+def get_csrf_token():
+    """Retorna el token CSRF asociado a la sesión actual, generándolo si no existe."""
     return session.setdefault("_csrf_token", secrets.token_hex(32))
 
 @app.before_request
 def csrf_protect():
-    """Valida el token CSRF en peticiones mutadoras salvo en TESTING sin ENFORCE_CSRF_IN_TESTS."""
+    """Valida el token CSRF en solicitudes de escritura (POST/PUT/PATCH/DELETE)."""
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         if app.config.get("TESTING", False) and not app.config.get("ENFORCE_CSRF_IN_TESTS", False):
             return
-        token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token") or ""
-        expected = session.get("_csrf_token") or ""
-        if not expected or not token or not secrets.compare_digest(str(token), str(expected)):
+        session_token = session.get("_csrf_token")
+        submitted_token = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token")
+        if not session_token or not submitted_token or not secrets.compare_digest(str(session_token), str(submitted_token)):
             abort(403)
 
 # Inyección de variables corporativas globales en las plantillas Jinja2
@@ -165,7 +168,7 @@ def login():
                 has_error=True
             ), 401
 
-        # Inicio de sesión exitoso con sesión revocable en servidor
+        # Inicio de sesión exitoso con token revocable en servidor
         token = create_session(target_user["id"], target_user["rol"])
         session.permanent = True
         session["user_id"] = target_user["id"]
@@ -395,15 +398,16 @@ def equipo_toggle_status(id):
     return redirect(url_for("equipos_list", msg="status_changed"))
 
 @app.route("/admin/areas", methods=["GET", "POST"])
+@app.route("/areas", methods=["GET"])
 def admin_areas():
-    """Mantenimiento de catálogo de áreas industriales (Admin - HU-04)."""
+    """Mantenimiento y consulta de catálogo de áreas industriales (HU-04)."""
     user = get_logged_user()
     if not user:
         return redirect(url_for("login", notice="logged_out"))
-    if user["rol"] != "Admin":
-        abort(403)
 
     if request.method == "POST":
+        if user["rol"] != "Admin":
+            abort(403)
         codigo = request.form.get("codigo") or ""
         nombre = request.form.get("nombre") or ""
         desc = request.form.get("descripcion") or ""
@@ -422,25 +426,30 @@ def admin_areas():
     if request.args.get("msg") == "area_created":
         success_msg = "Área registrada exitosamente."
     elif request.args.get("msg") == "area_updated":
-        success_msg = "Datos del área actualizados correctamente."
+        success_msg = "Área actualizada correctamente."
     elif request.args.get("msg") == "status_changed":
         success_msg = "Estado del área actualizado correctamente."
     elif request.args.get("msg") == "cat_created":
         success_msg = "Categoría de servicio registrada exitosamente."
     elif request.args.get("msg") == "cat_updated":
-        success_msg = "Datos de la categoría actualizados correctamente."
+        success_msg = "Categoría de servicio actualizada correctamente."
     elif request.args.get("msg") == "cat_status_changed":
         success_msg = "Estado de la categoría actualizado correctamente."
 
-    return render_template("admin/areas.html", user=user, areas=areas, categorias=categorias, success_msg=success_msg, error_msg=request.args.get("err"))
+    return render_template(
+        "admin/areas.html",
+        user=user,
+        areas=areas,
+        categorias=categorias,
+        success_msg=success_msg,
+        error_msg=request.args.get("err")
+    )
 
 @app.route("/admin/areas/<int:area_id>/editar", methods=["POST"])
 def admin_area_edit(area_id):
     """Edición de área industrial existente (Admin - HU-04)."""
     user = get_logged_user()
-    if not user:
-        return redirect(url_for("login", notice="logged_out"))
-    if user["rol"] != "Admin":
+    if not user or user["rol"] != "Admin":
         abort(403)
 
     codigo = request.form.get("codigo") or ""
@@ -485,9 +494,7 @@ def admin_categoria_create():
 def admin_categoria_edit(cat_id):
     """Edición de categoría de servicio existente (Admin - HU-04)."""
     user = get_logged_user()
-    if not user:
-        return redirect(url_for("login", notice="logged_out"))
-    if user["rol"] != "Admin":
+    if not user or user["rol"] != "Admin":
         abort(403)
 
     valor = request.form.get("valor") or ""
@@ -700,11 +707,14 @@ def ticket_detail(id):
     categorias = CatalogModel.get_categories() if is_admin else []
     history = TicketModel.get_history(id)
 
-    # Calcular transiciones válidas según FSM y rol (HU-08)
+    # Calcular transiciones válidas según FSM y rol (HU-08); excluir 'Cerrado' (usa /cerrar)
     curr_status = ticket["estado"]
-    allowed_transitions = TicketModel.VALID_TRANSITIONS.get(curr_status, [])
+    allowed_transitions = [
+        s for s in TicketModel.VALID_TRANSITIONS.get(curr_status, [])
+        if s != "Cerrado"
+    ]
     if user["rol"] == "Usuario":
-        allowed_transitions = [s for s in allowed_transitions if (curr_status == "Resuelto" and s == "Cerrado") or (curr_status == "Abierto" and s == "Cancelado")]
+        allowed_transitions = [s for s in allowed_transitions if (curr_status == "Abierto" and s == "Cancelado")]
     elif user["rol"] == "Responsable":
         allowed_transitions = [s for s in allowed_transitions if s in ("En Proceso", "En Espera", "Resuelto")]
 
@@ -723,6 +733,12 @@ def ticket_detail(id):
         success_msg = "Nota de seguimiento o evidencia técnica registrada en la bitácora cronológica."
     elif msg_param == "file_uploaded":
         success_msg = "Evidencia técnica adjunta correctamente al ticket (dentro del límite de 10 MB)."
+    elif msg_param == "resolved":
+        success_msg = "Resolución técnica registrada exitosamente en el ticket."
+    elif msg_param == "closed":
+        success_msg = "Ticket cerrado formalmente. Se ha establecido el bloqueo estricto contra modificaciones ordinarias."
+    elif msg_param == "recurrence_created":
+        success_msg = "Atención nueva por recurrencia creada y vinculada bidireccionalmente con éxito."
 
     return render_template(
         "tickets/detail.html",
@@ -749,15 +765,9 @@ def ticket_attach_file(id):
 
     ticket = TicketModel.get_by_id(id)
     if not ticket:
-        return render_template("errors/404.html", user=user, title="Ticket no encontrado", message=f"El ticket #{id} no existe en el sistema."), 404
+        abort(404)
     if not TicketModel.user_can_view(user, ticket):
-        return render_template(
-            "errors/403.html",
-            user=user,
-            title="Operación Indebida Rechazada",
-            message="No tienes autorización para adjuntar archivos en este ticket.",
-            back_url="/tickets"
-        ), 403
+        abort(403)
 
     file_obj = request.files.get("archivo")
     _, err = TicketModel.add_attachment_to_ticket(id, user, file_obj)
@@ -800,7 +810,7 @@ def ticket_status(id):
             "errors/403.html",
             user=user,
             title="Operación Indebida Rechazada",
-            message="No tienes privilegios para cambiar el estado de este ticket.",
+            message="No tienes autorización para cambiar el estado de este ticket.",
             back_url=f"/tickets/{id}"
         ), 403
 
@@ -861,15 +871,9 @@ def ticket_comment_route(id):
 
     ticket = TicketModel.get_by_id(id)
     if not ticket:
-        return render_template("errors/404.html", user=user, title="Ticket no encontrado", message=f"El ticket #{id} no existe en el sistema."), 404
+        abort(404)
     if not TicketModel.user_can_view(user, ticket):
-        return render_template(
-            "errors/403.html",
-            user=user,
-            title="Operación Indebida Rechazada",
-            message="No tienes autorización para comentar en este ticket.",
-            back_url="/tickets"
-        ), 403
+        abort(403)
 
     comentario = request.form.get("comentario") or ""
     archivo = request.files.get("archivo") if "archivo" in request.files else None
@@ -878,6 +882,199 @@ def ticket_comment_route(id):
     if err:
         return redirect(url_for("ticket_detail", id=id, err=err))
     return redirect(url_for("ticket_detail", id=id, msg="comment_added"))
+
+# =========================================================================
+# SPRINT 4: HU-10 (RESOLUCIÓN Y CIERRE), HU-11 (TRAZABILIDAD), HU-12 (REPORTES Y CSV)
+# =========================================================================
+
+@app.route("/tickets/<int:id>/resolver", methods=["POST"])
+def ticket_resolve_route(id):
+    """Registrar la resolución técnica implementada (HU-10)."""
+    user = get_logged_user()
+    if not user:
+        return redirect(url_for("login", notice="logged_out"))
+
+    solucion = request.form.get("solucion_detalle") or ""
+    ok, err = TicketModel.resolve_ticket(id, user, solucion)
+    if not ok:
+        return redirect(url_for("ticket_detail", id=id, err=err))
+
+    # Adjuntar evidencia opcional junto con la resolución
+    if "archivo" in request.files and request.files["archivo"].filename:
+        _, adj_err = TicketModel.add_attachment_to_ticket(id, user, request.files["archivo"])
+        if adj_err:
+            return redirect(url_for("ticket_detail", id=id, err=adj_err))
+
+    return redirect(url_for("ticket_detail", id=id, msg="resolved"))
+
+@app.route("/tickets/<int:id>/cerrar", methods=["POST"])
+def ticket_close_route(id):
+    """Confirmar el cierre del ticket con o sin solución justificada (HU-10)."""
+    user = get_logged_user()
+    if not user:
+        return redirect(url_for("login", notice="logged_out"))
+
+    tipo_cierre = request.form.get("tipo_cierre") or "Con Solución"
+    detalle_o_motivo = (
+        request.form.get("detalle_o_motivo") or 
+        request.form.get("motivo_sin_solucion") or 
+        request.form.get("solucion_detalle") or 
+        request.form.get("comentario") or ""
+    )
+
+    ok, err = TicketModel.close_ticket(id, user, tipo_cierre, detalle_o_motivo)
+    if not ok:
+        return redirect(url_for("ticket_detail", id=id, err=err))
+    return redirect(url_for("ticket_detail", id=id, msg="closed"))
+
+@app.route("/tickets/<int:id>/recurrencia", methods=["POST"])
+def ticket_recurrence_route(id):
+    """Crear nueva atención relacionada cuando reaparece la falla (HU-10)."""
+    user = get_logged_user()
+    if not user:
+        return redirect(url_for("login", notice="logged_out"))
+
+    situacion = request.form.get("situacion_falla") or request.form.get("comentario") or ""
+    prioridad = request.form.get("prioridad")
+    detector = request.form.get("detector_nombre")
+
+    nuevo_ticket, err = TicketModel.create_recurrence(
+        ticket_id=id,
+        user=user,
+        situacion_falla=situacion,
+        prioridad=prioridad,
+        detector_nombre=detector
+    )
+    if err or not nuevo_ticket:
+        return redirect(url_for("ticket_detail", id=id, err=err or "Error al crear recurrencia."))
+
+    if "archivo" in request.files and request.files["archivo"].filename:
+        _, adj_err = TicketModel.add_attachment_to_ticket(nuevo_ticket["id"], user, request.files["archivo"])
+        if adj_err:
+            return redirect(url_for("ticket_detail", id=nuevo_ticket["id"], err=adj_err))
+
+    return redirect(url_for("ticket_detail", id=nuevo_ticket["id"], msg="recurrence_created"))
+
+@app.route("/tickets/<int:id>/trazabilidad")
+def ticket_audit_trail_route(id):
+    """Consulta cronológica completa de qué ocurrió, quién intervino y cuándo (HU-11)."""
+    user = get_logged_user()
+    if not user:
+        return redirect(url_for("login", notice="logged_out"))
+
+    ticket = TicketModel.get_by_id(id)
+    if not ticket:
+        abort(404)
+
+    if not TicketModel.user_can_view(user, ticket):
+        return render_template(
+            "errors/403.html",
+            user=user,
+            title="Acceso Denegado (403)",
+            message="No cuentas con autorización para consultar la trazabilidad y auditoría de esta atención.",
+            back_url="/tickets"
+        ), 403
+
+    trail, err = TicketModel.get_full_audit_trail(id, user)
+    if err:
+        return render_template("errors/403.html", user=user, title="Acceso Denegado", message=err, back_url=f"/tickets/{id}"), 403
+
+    if request.headers.get("Accept") == "application/json" or request.args.get("format") == "json":
+        return jsonify({
+            "ticket_id": id,
+            "codigo": ticket["codigo"],
+            "total_eventos": len(trail),
+            "eventos": trail
+        })
+
+    return redirect(url_for("ticket_detail", id=id))
+
+@app.route("/reportes")
+def reportes_dashboard():
+    """Visualización ejecutiva de resumen de tickets, KPIs y semáforo preventivo (HU-12)."""
+    user = get_logged_user()
+    if not user:
+        return redirect(url_for("login", notice="logged_out"))
+
+    if user["rol"] not in ("Admin", "Responsable"):
+        return render_template(
+            "errors/403.html",
+            user=user,
+            title="Acceso Denegado (403)",
+            message="Únicamente los Encargados de TI / Responsables y Administradores tienen autorización para consultar reportes e indicadores ejecutivos.",
+            back_url="/dashboard"
+        ), 403
+
+    filters = {
+        "estado": request.args.get("estado"),
+        "tipo_cierre": request.args.get("tipo_cierre"),
+        "prioridad": request.args.get("prioridad"),
+        "categoria": request.args.get("categoria"),
+        "area_id": request.args.get("area_id"),
+        "equipo_id": request.args.get("equipo_id"),
+        "responsable_id": request.args.get("responsable_id") if user["rol"] == "Admin" else None,
+        "fecha_desde": request.args.get("fecha_desde"),
+        "fecha_hasta": request.args.get("fecha_hasta")
+    }
+
+    active_filter_count = sum(1 for v in filters.values() if v)
+    current_query_string = request.query_string.decode("utf-8")
+
+    summary = TicketModel.get_executive_report(user, filters)
+    preventivos = summary.get("mantenimiento_preventivo", {})
+    areas = AreaModel.get_all()
+    equipos = EquipmentModel.get_all()
+    categorias = CatalogModel.get_categories()
+    responsables = UserModel.get_all(role="Responsable") if user["rol"] == "Admin" else []
+
+    return render_template(
+        "reportes/dashboard.html",
+        user=user,
+        report=summary,
+        summary=summary,
+        preventivos=preventivos,
+        areas=areas,
+        equipos=equipos,
+        categorias=categorias,
+        responsables=responsables,
+        filters=filters,
+        active_filter_count=active_filter_count,
+        current_query_string=current_query_string
+    )
+
+@app.route("/reportes/exportar-csv")
+def reportes_export_csv():
+    """Exportación autorizada en formato CSV verificable (HU-12)."""
+    user = get_logged_user()
+    if not user:
+        return redirect(url_for("login", notice="logged_out"))
+
+    if user["rol"] not in ("Admin", "Responsable"):
+        abort(403)
+
+    filters = {
+        "estado": request.args.get("estado"),
+        "tipo_cierre": request.args.get("tipo_cierre"),
+        "prioridad": request.args.get("prioridad"),
+        "categoria": request.args.get("categoria"),
+        "area_id": request.args.get("area_id"),
+        "equipo_id": request.args.get("equipo_id"),
+        "responsable_id": request.args.get("responsable_id") if user["rol"] == "Admin" else None,
+        "fecha_desde": request.args.get("fecha_desde"),
+        "fecha_hasta": request.args.get("fecha_hasta")
+    }
+
+    csv_data = TicketModel.export_tickets_to_csv(user, filters)
+    timestamp = now_mx().strftime("%Y%m%d_%H%M%S")
+    filename = f"reporte_tickets_{timestamp}.csv"
+
+    return Response(
+        csv_data,
+        mimetype="text/csv",
+        headers={
+            "Content-Disposition": f"attachment; filename=\"{filename}\""
+        }
+    )
 
 # =========================================================================
 # HISTORIA DE USUARIO 3: GESTIÓN DE USUARIOS (ADMIN)
@@ -1071,9 +1268,10 @@ if __name__ == "__main__":
         print("   [3] Ejecutar Pruebas SPRINT 1 (HU-01 a HU-03: Seguridad, Roles y Usuarios)")
         print("   [4] Ejecutar Pruebas SPRINT 2 (HU-04 a HU-06: Catálogos, Equipos, Solicitudes y Filtros)")
         print("   [5] Ejecutar Pruebas SPRINT 3 (HU-07 a HU-09: Atención, FSM, Tiempos y Bitácora)")
-        print("   [6] Ejecutar Pruebas de TODOS los Sprints (HU-01 a HU-09)")
+        print("   [6] Ejecutar Pruebas SPRINT 4 (HU-10 a HU-12: Cierre, Trazabilidad, Reportes y CSV)")
+        print("   [7] Ejecutar Pruebas de TODOS los Sprints (HU-01 a HU-12)")
         print("  --------------------------------------------------------------------------")
-        choice = input("  Opción [1-6] (Presione ENTER para Servidor Web): ").strip()
+        choice = input("  Opción [1-7] (Presione ENTER para Servidor Web): ").strip()
 
         if choice == "2":
             import terminal_app
@@ -1092,6 +1290,10 @@ if __name__ == "__main__":
             run_s3()
             sys.exit(0)
         elif choice == "6":
+            from tests.run_sprint_4 import main as run_s4
+            run_s4()
+            sys.exit(0)
+        elif choice == "7":
             from tests.run_all_tests import main as run_tests
             run_tests()
             sys.exit(0)

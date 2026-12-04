@@ -30,9 +30,12 @@
         <ul class="nav-links">
           <li><a href="/dashboard" class="nav-link">Dashboard</a></li>
           <li><a href="/tickets" class="nav-link active">Tickets</a></li>
-          <li><a href="/equipos" class="nav-link">Equipos</a></li>
+          <li><a href="/equipos" class="nav-link">Catálogo</a></li>
+          <li><a href="/admin/areas" class="nav-link">Áreas</a></li>
+          {% if user.rol in ("Admin", "Responsable") %}
+          <li><a href="/reportes" class="nav-link">Reportes</a></li>
+          {% endif %}
           {% if user.rol == "Admin" %}
-          <li><a href="/admin/areas" class="nav-link">Catálogos / Áreas</a></li>
           <li><a href="/admin/usuarios" class="nav-link">Gestión de Usuarios</a></li>
           {% endif %}
         </ul>
@@ -58,7 +61,6 @@
     <div class="page-header-row">
       <div>
         <h1 class="page-title">Registrar Solicitud de Ticket con Equipo Vinculado</h1>
-        <p class="page-description">Vincule un equipo activo del catálogo, describa la anomalía detectada y adjunte evidencia técnica (HU-05)</p>
       </div>
       <div>
         <a href="/tickets" class="btn-secondary">Volver al Listado</a>

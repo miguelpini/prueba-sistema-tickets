@@ -1,3 +1,4 @@
+{% from "_macros.html" import status_badge %}
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -29,6 +30,11 @@
         <ul class="nav-links">
           <li><a href="/dashboard" class="nav-link">Dashboard</a></li>
           <li><a href="/tickets" class="nav-link">Tickets</a></li>
+          <li><a href="/equipos" class="nav-link">Catálogo</a></li>
+          <li><a href="/admin/areas" class="nav-link">Áreas</a></li>
+          {% if user.rol in ("Admin", "Responsable") %}
+          <li><a href="/reportes" class="nav-link">Reportes</a></li>
+          {% endif %}
           <li><a href="/admin/usuarios" class="nav-link active">Gestión de Usuarios</a></li>
         </ul>
 
@@ -47,7 +53,6 @@
     <div class="page-header-row">
       <div>
         <h1 class="page-title">Administración y Mantenimiento de Cuentas de Usuario</h1>
-        <p class="page-description">Control centralizado de usuarios, asignación de roles y control de estado (HU3)</p>
       </div>
       <div>
         <button type="button" class="btn-primary" onclick="openModal('modal-create-user')">
@@ -131,9 +136,9 @@
           <tbody>
             {% for u in users %}
             <tr>
-              <td>#{{ u.id }}</td>
+              <td style="white-space: nowrap;">#{{ u.id }}</td>
               <td><strong>{{ u.nombre_completo }}</strong></td>
-              <td><code>{{ u.username }}</code></td>
+              <td style="white-space: nowrap;"><code>{{ u.username }}</code></td>
               <td>{{ u.email }}</td>
               <td>
                 {% if u.rol == "Admin" %}
@@ -145,17 +150,7 @@
                 {% endif %}
               </td>
               <td>
-                {% if u.estado == "Activo" %}
-                  <span style="display: inline-flex; align-items: center; gap: 5px; color: #16a34a; font-weight: 600; font-size: 12.5px;">
-                    <span style="width: 8px; height: 8px; border-radius: 50%; background: #22c55e;"></span>
-                    Activo
-                  </span>
-                {% else %}
-                  <span style="display: inline-flex; align-items: center; gap: 5px; color: #dc2626; font-weight: 600; font-size: 12.5px;">
-                    <span style="width: 8px; height: 8px; border-radius: 50%; background: #ef4444;"></span>
-                    Inactivo
-                  </span>
-                {% endif %}
+                {{ status_badge(u.estado) }}
               </td>
               <td>
                 <div style="display: flex; gap: 8px; align-items: center;">
@@ -251,8 +246,25 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="create_pwd">Contraseña Inicial * (mínimo 6 caracteres)</label>
-            <input type="password" id="create_pwd" name="password" class="form-input" placeholder="Contraseña segura" style="padding-left: 14px;" required minlength="6">
+            <label class="form-label" for="create_pwd">Contraseña Inicial * (mínimo 8 caracteres, 1 mayúscula)</label>
+            <input type="password" id="create_pwd" name="password" class="form-input" placeholder="Mínimo 8 caracteres y 1 mayúscula" style="padding-left: 14px;" required minlength="8" pattern="(?=.*[A-Z]).{8,}" title="Debe tener al menos 8 caracteres y 1 letra mayúscula">
+
+            <!-- Barra de fortaleza de contraseña (solo al crear contraseña) -->
+            <div class="pwd-strength-container" style="margin-top: 8px; padding: 8px 10px;">
+              <div class="pwd-strength-header" style="margin-bottom: 4px;">
+                <span class="pwd-strength-title" style="font-size: 11px;">Seguridad:</span>
+                <span class="pwd-strength-label" id="create-pwd-text" style="font-size: 11px;">Sin ingresar</span>
+              </div>
+              <div class="pwd-strength-bar-bg" style="height: 5px;">
+                <div class="pwd-strength-bar-fill" id="create-pwd-fill"></div>
+              </div>
+              <div class="pwd-rules-checklist" style="font-size: 10.5px; gap: 2px 8px;">
+                <span id="chk-len" class="rule-item">8+ caracteres</span>
+                <span id="chk-upper" class="rule-item">1 Mayúscula</span>
+                <span id="chk-num" class="rule-item">Números</span>
+                <span id="chk-lower" class="rule-item">Minúscula</span>
+              </div>
+            </div>
           </div>
         </div>
         <div class="modal-footer">
@@ -330,6 +342,12 @@
   </footer>
 
   <script src="/static/js/app.js"></script>
+  <script src="/static/js/password_checker.js"></script>
+  <script>
+    if (document.getElementById("create_pwd")) {
+      initPasswordChecker("create_pwd", "create-pwd-fill", "create-pwd-text");
+    }
+  </script>
 </body>
 </html>
 

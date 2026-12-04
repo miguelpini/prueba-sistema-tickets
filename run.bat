@@ -1,5 +1,5 @@
 @echo off
-setlocal
+setlocal enabledelayedexpansion
 cd /d "%~dp0"
 echo =========================================================================
 echo   AUTOMATIZACION Y SOFTWARE DEL BAJIO - Sistema de Tickets
@@ -10,7 +10,7 @@ set "PYTHON_EXE="
 where python >nul 2>nul
 if %ERRORLEVEL% EQU 0 (
     python --version >nul 2>nul
-    if %ERRORLEVEL% EQU 0 (
+    if !ERRORLEVEL! EQU 0 (
         set "PYTHON_EXE=python"
         goto found
     )
@@ -19,29 +19,31 @@ if %ERRORLEVEL% EQU 0 (
 where py >nul 2>nul
 if %ERRORLEVEL% EQU 0 (
     py --version >nul 2>nul
-    if %ERRORLEVEL% EQU 0 (
+    if !ERRORLEVEL! EQU 0 (
         set "PYTHON_EXE=py"
         goto found
     )
 )
 
 :notfound
-echo [ERROR] No se encontro Python instalado en el sistema.
+echo [ERROR] No se encontro Python funcional instalado en el sistema.
 pause
 exit /b 1
 
 :found
 "%PYTHON_EXE%" --version >nul 2>nul
-if %ERRORLEVEL% NEQ 0 goto notfound
+if !ERRORLEVEL! NEQ 0 goto notfound
 
 echo Verificando puerto 5000...
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr :5000 ^| findstr LISTENING') do (
+for /f "tokens=5" %%a in ('netstat -aon ^| findstr ":5000 " ^| findstr LISTENING') do (
     tasklist /FI "PID eq %%a" /FO CSV /NH | findstr /I "python.exe" >nul 2>nul
-    if %ERRORLEVEL% EQU 0 (
-        echo Liberando puerto 5000 de instancia previa de Python ^(PID %%a^)...
+    if !ERRORLEVEL! EQU 0 (
+        echo Liberando puerto 5000 de sesion Python previa ^(PID %%a^)...
         taskkill /F /PID %%a >nul 2>nul
     ) else (
-        echo [ADVERTENCIA] El puerto 5000 esta ocupado por otro servicio ^(PID %%a^). Detenga ese servicio antes de iniciar.
+        echo [AVISO] El puerto 5000 esta ocupado por otro servicio ^(PID %%a, por ejemplo Docker^).
+        echo Detenga el servicio que usa el puerto 5000 antes de iniciar el servidor local.
+        pause
         exit /b 1
     )
 )

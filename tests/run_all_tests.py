@@ -20,10 +20,11 @@ from tests import snapshot_uploads, restore_clean_state
 from tests.sprint_1 import test_historia_usuario_1, test_historia_usuario_2, test_historia_usuario_3
 from tests.sprint_2 import test_historia_usuario_4, test_historia_usuario_5, test_historia_usuario_6
 from tests.sprint_3 import test_historia_usuario_7, test_historia_usuario_8, test_historia_usuario_9
+from tests.sprint_4 import test_historia_usuario_10, test_historia_usuario_11, test_historia_usuario_12
 
 def main():
     print("=" * 80)
-    print(" EJECUCIÓN DE PRUEBAS INTEGRALES POR SPRINTS (HU-01 A HU-09)")
+    print(" EJECUCIÓN DE PRUEBAS INTEGRALES POR SPRINTS (HU-01 A HU-12)")
     print(" Automatización y Software del Bajío")
     print("=" * 80)
 
@@ -53,8 +54,16 @@ def main():
         test_historia_usuario_9()
         print("\n[OK] SPRINT 3 COMPLETADO AL 100% CON ÉXITO.\n")
 
+        print("#" * 80)
+        print("  >>> INICIANDO SPRINT 4: HU-10, HU-11, HU-12 (CIERRE, TRAZABILIDAD Y REPORTES)")
+        print("#" * 80)
+        test_historia_usuario_10()
+        test_historia_usuario_11()
+        test_historia_usuario_12()
+        print("\n[OK] SPRINT 4 COMPLETADO AL 100% CON ÉXITO.\n")
+
         print("=" * 80)
-        print("  ENTREGA TOTALMENTE VERIFICADA: SPRINT 1, SPRINT 2 Y SPRINT 3 APROBADOS AL 100%")
+        print("  ENTREGA TOTALMENTE VERIFICADA: SPRINT 1, SPRINT 2, SPRINT 3 Y SPRINT 4 APROBADOS AL 100%")
         print("=" * 80 + "\n")
     except Exception as e:
         import traceback

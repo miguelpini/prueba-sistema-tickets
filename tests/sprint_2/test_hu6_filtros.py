@@ -29,6 +29,7 @@ def test_historia_usuario_6():
     print("=" * 70)
 
     init_db(force_reset=True)
+    app.config["TESTING"] = True
 
     # 1. Crear usuarios para la prueba de visibilidad y filtros
     user_normal, _ = UserModel.create_user("operador1", "operador1@sistema.mx", "Clave123", "Operador Juan", "Usuario", "Activo")
@@ -74,7 +75,6 @@ def test_historia_usuario_6():
 
     # [TEST 6.1] Control de acceso RBAC por participante (sólo autorizados)
     print("[TEST 6.1] Verificando ámbito de visibilidad por participante (RBAC)...")
-    app.config["TESTING"] = True
     client_user = app.test_client()
     client_user.post("/login", data={"identificador": "operador1", "password": "Clave123"})
     resp_user = client_user.get("/tickets")

@@ -113,22 +113,6 @@ class TerminalSession:
                 is_active = (target_user["estado"] == "Activo")
                 if pwd_matches and is_active:
                     is_valid = True
-            else:
-                # Opción para crear el usuario en caso de que no exista con rol Usuario por defecto
-                print(f"\n  [AVISO]: El identificador '{identificador}' no existe en el sistema.")
-                crear = input("  ¿Deseas registrar este usuario con el rol por defecto 'Usuario'? (s/n): ").strip().lower()
-                if crear in ('s', 'si', 'y', 'yes'):
-                    nombre = input("  Ingrese su Nombre Completo: ").strip()
-                    new_u, err = UserModel.register_user(identificador, password, nombre)
-                    if new_u:
-                        print(f"\n  [ÉXITO]: Usuario '{new_u['nombre_completo']}' creado exitosamente con rol [{new_u['rol']}].")
-                        input("  Presione ENTER para continuar...")
-                        self.user = new_u
-                        break
-                    else:
-                        print(f"\n  [ERROR]: {err}")
-                        input("\n  Presione ENTER para continuar...")
-                        continue
 
             if not is_valid:
                 print(f"\n  [ERROR]: {AUTH_ERROR_MSG}")

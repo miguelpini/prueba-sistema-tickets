@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 echo =========================================================================
 echo   AUTOMATIZACION Y SOFTWARE DEL BAJIO - Pruebas Integrales de Sprints
-echo   Sprint 1 (HU-01 a HU-03) + Sprint 2 (HU-04 a HU-06) + Sprint 3 (HU-07 a HU-09)
+echo   Sprint 1 (HU-01..03) + Sprint 2 (HU-04..06) + Sprint 3 (HU-07..09) + Sprint 4 (HU-10..12)
 echo =========================================================================
 
 set "PYTHON_EXE="

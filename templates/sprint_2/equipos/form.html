@@ -30,9 +30,12 @@
         <ul class="nav-links">
           <li><a href="/dashboard" class="nav-link">Dashboard</a></li>
           <li><a href="/tickets" class="nav-link">Tickets</a></li>
-          <li><a href="/equipos" class="nav-link active">Equipos</a></li>
+          <li><a href="/equipos" class="nav-link active">Catálogo</a></li>
+          <li><a href="/admin/areas" class="nav-link">Áreas</a></li>
+          {% if user.rol in ("Admin", "Responsable") %}
+          <li><a href="/reportes" class="nav-link">Reportes</a></li>
+          {% endif %}
           {% if user.rol == "Admin" %}
-          <li><a href="/admin/areas" class="nav-link">Catálogos / Áreas</a></li>
           <li><a href="/admin/usuarios" class="nav-link">Gestión de Usuarios</a></li>
           {% endif %}
         </ul>
@@ -52,7 +55,6 @@
     <div class="page-header-row">
       <div>
         <h1 class="page-title">{{ form_title }}</h1>
-        <p class="page-description">Mantenimiento de catálogos y configuración de periodicidad preventiva (HU-04)</p>
       </div>
       <div>
         <a href="/equipos" class="btn-secondary">Volver al Catálogo</a>

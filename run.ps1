@@ -36,14 +36,23 @@ if (-not $workingPython) {
     exit 1
 }
 
-Get-NetTCPConnection -LocalPort 5000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
-    $proc = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue
-    if ($proc -and $proc.ProcessName -match '^python|^py$') {
-        Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue
-    } else {
+$listeners5000 = Get-NetTCPConnection -LocalPort 5000 -State Listen -ErrorAction SilentlyContinue
+if ($listeners5000) {
+    $checkedPids = @{}
+    foreach ($conn in $listeners5000) {
+        $procId = $conn.OwningProcess
+        if ($checkedPids.ContainsKey($procId)) { continue }
+        $checkedPids[$procId] = $true
+        $proc = Get-Process -Id $procId -ErrorAction SilentlyContinue
         $procName = if ($proc) { $proc.ProcessName } else { "desconocido" }
-        Write-Host "[ERROR] El puerto 5000 está ocupado por el proceso '$procName' (PID $($_.OwningProcess)). Detenga ese servicio antes de continuar." -ForegroundColor Red
-        exit 1
+        if ($procName -match '^python|^py$') {
+            Write-Host "Deteniendo instancia Python previa en puerto 5000 (PID $procId)..." -ForegroundColor Yellow
+            Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+        } else {
+            Write-Host "[ERROR] El puerto 5000 está ocupado por el proceso '$procName' (PID $procId, por ejemplo Docker)." -ForegroundColor Red
+            Write-Host "Detenga dicho servicio antes de iniciar el servidor local." -ForegroundColor Yellow
+            exit 1
+        }
     }
 }
 

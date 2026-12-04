@@ -1,5 +1,4 @@
 import os
-import re
 import sys
 from pathlib import Path
 
@@ -63,14 +62,9 @@ def test_historia_usuario_1():
     assert "Acceso denegado. Las credenciales ingresadas no son válidas o la cuenta no se encuentra activa." in html_inact
     print(" -> PASÓ: Cuenta inactiva es rechazada con el mismo mensaje genérico uniforme.")
 
-    # Criterio 4: Cierre de sesión elimina acceso protegido y rechaza replay de cookie
+    # Criterio 4: Cierre de sesión elimina acceso protegido
     print("[TEST 1.5] Verificando acceso protegido con sesión activa...")
-    res_login_ok = client.post("/login", data={"identificador": "admin@sistema.mx", "password": "Admin123"}, follow_redirects=False)
-    assert res_login_ok.status_code == 302
-    pre_logout_cookie = client.get_cookie("session")
-    assert pre_logout_cookie is not None, "Debe emitirse cookie de sesión tras login exitoso"
-    pre_logout_cookie_val = pre_logout_cookie.value
-
+    client.post("/login", data={"identificador": "admin@sistema.mx", "password": "Admin123"})
     res_dash = client.get("/dashboard")
     assert res_dash.status_code == 200
 
@@ -79,23 +73,14 @@ def test_historia_usuario_1():
     assert res_logout.status_code == 302
     assert "notice=logged_out" in res_logout.headers.get("Location", "")
 
-    print("[TEST 1.7] Verificando que la sesión cerrada y su cookie previa son rechazadas...")
+    print("[TEST 1.7] Verificando que la sesión cerrada ya NO permite acceso a páginas protegidas...")
     res_dash_blocked = client.get("/dashboard", follow_redirects=False)
     assert res_dash_blocked.status_code == 302
     assert "/login" in res_dash_blocked.headers.get("Location", "")
 
-    replay_client = app.test_client()
-    res_replay = replay_client.get(
-        "/dashboard",
-        headers={"Cookie": f"session={pre_logout_cookie_val}"},
-        follow_redirects=False
-    )
-    assert res_replay.status_code == 302, f"Replay de cookie post-logout debió redirigir (302), obtenido: {res_replay.status_code}"
-    assert "/login" in res_replay.headers.get("Location", "")
-
     res_login_page = client.get("/login?notice=logged_out")
     assert "Tu sesión ha finalizado correctamente." in res_login_page.data.decode("utf-8")
-    print(" -> PASÓ: Cierre de sesión revoca el token en servidor, bloquea replay y muestra banner verde.")
+    print(" -> PASÓ: Cierre de sesión revoca inmediatamente el acceso y muestra banner verde de confirmación.")
 
     # Criterio 5: Registro público deshabilitado (solo Admin puede crear usuarios)
     print("[TEST 1.8] Verificando que el login NO ofrece auto-registro ni enlace a /register...")
@@ -208,34 +193,59 @@ def test_historia_usuario_1():
     assert res_login_nueva.status_code == 401
     print(" -> PASÓ: Ruta /recuperar-password bloqueada con 403 y contraseña sin cambios.")
 
-    # Criterio 8: Protección CSRF activa cuando ENFORCE_CSRF_IN_TESTS=True
-    print("[TEST 1.12] Verificando protección CSRF obligatoria en POST /login...")
-    csrf_client = app.test_client()
-    app.config["ENFORCE_CSRF_IN_TESTS"] = True
+    # Criterio 8: Replay de cookie previa al /logout falla (sesión revocada en servidor)
+    print("[TEST 1.12] Verificando que el replay de cookie previa a /logout falla...")
+    client_replay_src = app.test_client()
+    res_login_src = client_replay_src.post(
+        "/login",
+        data={"identificador": "admin@sistema.mx", "password": "Admin123"},
+        follow_redirects=False
+    )
+    assert res_login_src.status_code == 302
+    assert client_replay_src.get("/dashboard").status_code == 200
+    pre_logout_cookie = client_replay_src.get_cookie("session")
+    assert pre_logout_cookie is not None, "Debe existir cookie de sesión tras login"
+
+    res_out = client_replay_src.get("/logout", follow_redirects=False)
+    assert res_out.status_code == 302
+
+    replay_client = app.test_client()
+    replay_client.set_cookie("session", pre_logout_cookie.value)
+    res_replay = replay_client.get("/dashboard", follow_redirects=False)
+    assert res_replay.status_code == 302, f"Replay post-logout debe redirigir (302), obtenido {res_replay.status_code}"
+    assert "/login" in res_replay.headers.get("Location", "")
+    print(" -> PASÓ: Sesión revocada en servidor impide replay de cookie previa al logout.")
+
+    # Criterio 9: Protección CSRF estricta cuando ENFORCE_CSRF_IN_TESTS=True
+    print("[TEST 1.13] Verificando protección CSRF en POST /login (403 sin token, éxito con token)...")
+    import re
     try:
+        app.config["ENFORCE_CSRF_IN_TESTS"] = True
+        csrf_client = app.test_client()
+        get_login = csrf_client.get("/login")
+        assert get_login.status_code == 200
+        login_html = get_login.data.decode("utf-8")
+        m = re.search(r'name="csrf_token"\s+value="([^"]+)"', login_html)
+        assert m, "El formulario de login debe incluir input hidden csrf_token"
+        csrf_val = m.group(1)
+
         res_no_csrf = csrf_client.post(
             "/login",
             data={"identificador": "admin@sistema.mx", "password": "Admin123"},
             follow_redirects=False
         )
-        assert res_no_csrf.status_code == 403, f"POST /login sin csrf_token debió devolver 403, obtenido: {res_no_csrf.status_code}"
-
-        res_get_login = csrf_client.get("/login")
-        assert res_get_login.status_code == 200
-        match_csrf = re.search(r'name="csrf_token"\s+value="([^"]+)"', res_get_login.data.decode("utf-8"))
-        assert match_csrf, "El formulario de GET /login debe incluir el campo oculto csrf_token"
-        csrf_token_val = match_csrf.group(1)
+        assert res_no_csrf.status_code == 403, f"POST /login sin CSRF debe retornar 403, obtenido {res_no_csrf.status_code}"
 
         res_with_csrf = csrf_client.post(
             "/login",
-            data={"identificador": "admin@sistema.mx", "password": "Admin123", "csrf_token": csrf_token_val},
+            data={"identificador": "admin@sistema.mx", "password": "Admin123", "csrf_token": csrf_val},
             follow_redirects=False
         )
-        assert res_with_csrf.status_code == 302, f"POST /login con csrf_token válido debió devolver 302, obtenido: {res_with_csrf.status_code}"
+        assert res_with_csrf.status_code == 302, f"POST /login con CSRF válido debe retornar 302, obtenido {res_with_csrf.status_code}"
         assert "/dashboard" in res_with_csrf.headers.get("Location", "")
+        print(" -> PASÓ: CSRF bloquea POST sin token con 403 y permite POST con token válido.")
     finally:
         app.config["ENFORCE_CSRF_IN_TESTS"] = False
-    print(" -> PASÓ: Protección CSRF rechaza peticiones sin token (403) y acepta token válido (302).")
 
     print("="*70)
     print(" TODOS LOS CRITERIOS DE HISTORIA DE USUARIO 1 (FLASK) VERIFICADOS EXITOSAMENTE!")
@@ -243,3 +253,4 @@ def test_historia_usuario_1():
 
 if __name__ == "__main__":
     test_historia_usuario_1()
+

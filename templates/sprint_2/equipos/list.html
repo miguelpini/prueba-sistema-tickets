@@ -1,3 +1,4 @@
+{% from "_macros.html" import status_badge %}
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -30,9 +31,12 @@
         <ul class="nav-links">
           <li><a href="/dashboard" class="nav-link">Dashboard</a></li>
           <li><a href="/tickets" class="nav-link">Tickets</a></li>
-          <li><a href="/equipos" class="nav-link active">Equipos</a></li>
+          <li><a href="/equipos" class="nav-link active">Catálogo</a></li>
+          <li><a href="/admin/areas" class="nav-link">Áreas</a></li>
+          {% if user.rol in ("Admin", "Responsable") %}
+          <li><a href="/reportes" class="nav-link">Reportes</a></li>
+          {% endif %}
           {% if user.rol == "Admin" %}
-          <li><a href="/admin/areas" class="nav-link">Catálogos / Áreas</a></li>
           <li><a href="/admin/usuarios" class="nav-link">Gestión de Usuarios</a></li>
           {% endif %}
         </ul>
@@ -58,7 +62,6 @@
     <div class="page-header-row">
       <div>
         <h1 class="page-title">Catálogo de Equipos y Activos Industriales</h1>
-        <p class="page-description">Consulta de equipos activos, localización física y programación de mantenimiento preventivo (HU-04)</p>
       </div>
       <div style="display: flex; gap: 10px;">
         {% if user.rol == "Admin" %}
@@ -153,8 +156,8 @@
           <tbody>
             {% for eq in equipos %}
             <tr {% if eq.estado == 'Inactivo' %}style="background-color: #fafafa; opacity: 0.85;"{% endif %}>
-              <td>
-                <strong style="color: #0f2444;">{{ eq.codigo }}</strong>
+              <td style="white-space: nowrap;">
+                <span class="folio-code">{{ eq.codigo }}</span>
               </td>
               <td>
                 <div style="font-weight: 600; color: #1e3a5f;">{{ eq.nombre }}</div>
@@ -179,11 +182,7 @@
                 </span>
               </td>
               <td>
-                {% if eq.estado == 'Activo' %}
-                  <span class="badge-status status-resuelto"><span class="badge-status-dot"></span>Activo</span>
-                {% else %}
-                  <span class="badge-status status-cerrado"><span class="badge-status-dot"></span>Inactivo</span>
-                {% endif %}
+                {{ status_badge(eq.estado) }}
               </td>
               <td style="text-align: center;">
                 <a href="/tickets?equipo={{ eq.id }}" class="btn-secondary" style="padding: 2px 8px; font-size: 11.5px;" title="Ver tickets vinculados">

@@ -247,8 +247,8 @@ class UserModel:
         if len(username) < 3:
             return None, "El nombre de usuario debe tener al menos 3 caracteres."
 
-        if not EMAIL_REGEX.match(email):
-            return None, "El formato del correo electrónico no es válido."
+        if not email or "@" not in email or not EMAIL_REGEX.match(email):
+            return None, "El correo electrónico es obligatorio, debe contener '@' y tener un formato válido."
 
         if rol not in ('Admin', 'Usuario', 'Responsable'):
             return None, "El rol especificado no es válido."
@@ -268,9 +268,12 @@ class UserModel:
             cursor = conn.cursor()
             ts_now = now_mx_str()
             if new_password and new_password.strip():
-                if len(new_password) < 6:
+                if len(new_password) < 8:
                     conn.close()
-                    return None, "La nueva contraseña debe tener al menos 6 caracteres."
+                    return None, "La nueva contraseña debe tener al menos 8 caracteres."
+                if not re.search(r"[A-Z]", new_password):
+                    conn.close()
+                    return None, "La nueva contraseña debe incluir al menos una letra mayúscula."
                 pwd_hash, salt = hash_password(new_password)
                 cursor.execute("""
                     UPDATE usuarios

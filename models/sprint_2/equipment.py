@@ -52,8 +52,6 @@ class AreaModel:
 
     @staticmethod
     def update_area(area_id: int, codigo: str, nombre: str, descripcion: str, estado: str):
-        if not AreaModel.get_by_id(area_id):
-            return None, "Área no encontrada."
         if not codigo or not codigo.strip():
             return None, "El código del área es obligatorio."
         if not nombre or not nombre.strip():
@@ -61,7 +59,9 @@ class AreaModel:
 
         clean_codigo = codigo.strip().upper()
         clean_nombre = nombre.strip()
-        clean_estado = estado if estado in ("Activo", "Inactivo") else "Activo"
+
+        if not AreaModel.get_by_id(area_id):
+            return None, "Área no encontrada."
 
         conn = get_db_connection()
         existing = conn.execute(
@@ -76,7 +76,7 @@ class AreaModel:
             UPDATE areas
             SET codigo = ?, nombre = ?, descripcion = ?, estado = ?
             WHERE id = ?;
-        """, (clean_codigo, clean_nombre, (descripcion or "").strip(), clean_estado, area_id))
+        """, (clean_codigo, clean_nombre, (descripcion or "").strip(), estado, area_id))
         conn.commit()
         conn.close()
         return AreaModel.get_by_id(area_id), None
@@ -206,11 +206,11 @@ class EquipmentModel:
             term = f"%{search.strip()}%"
             params.extend([term, term, term, term, term])
 
-        if area_id:
+        if area_id is not None and str(area_id).strip() != "":
             try:
-                area_int = int(area_id)
+                area_val = int(area_id)
                 query += " AND e.area_id = ?"
-                params.append(area_int)
+                params.append(area_val)
             except (ValueError, TypeError):
                 pass
 
@@ -492,33 +492,16 @@ class CatalogModel:
             conn.close()
 
     @staticmethod
-    def toggle_status(item_id: int) -> tuple[dict | None, str | None]:
-        """Activa o desactiva un elemento de catálogo conservando referencias históricas en tickets (HU-04)."""
-        conn = get_db_connection()
-        try:
-            row = conn.execute("SELECT estado FROM catalogos WHERE id = ?;", (item_id,)).fetchone()
-            if not row:
-                return None, "Elemento de catálogo no encontrado."
-            nuevo_estado = "Inactivo" if row["estado"] == "Activo" else "Activo"
-            conn.execute("UPDATE catalogos SET estado = ? WHERE id = ?;", (nuevo_estado, item_id))
-            conn.commit()
-            return CatalogModel.get_by_id(item_id), None
-        except Exception as e:
-            conn.rollback()
-            return None, f"Error al actualizar estado del catálogo: {str(e)}"
-        finally:
-            conn.close()
-
-    @staticmethod
     def update_category(cat_id: int, valor: str, descripcion: str = "", estado: str = "Activo", clave: str = None) -> tuple[dict | None, str | None]:
-        """Actualiza una categoría existente validando duplicados y conservando histórico (HU-04)."""
+        """Actualiza una categoría de servicio validando unicidad y preservando su uso histórico (HU-04)."""
         existing_item = CatalogModel.get_by_id(cat_id)
-        if not existing_item or existing_item.get("tipo") != "categoria_ticket":
-            return None, "Categoría no encontrada."
+        if not existing_item:
+            return None, "Categoría de catálogo no encontrada."
 
+        clean_tipo = existing_item.get("tipo") or "categoria_ticket"
         clean_valor = (valor or "").strip()
         clean_desc = (descripcion or "").strip()
-        clean_estado = estado if estado in ("Activo", "Inactivo") else "Activo"
+        clean_estado = estado if estado in ("Activo", "Inactivo") else existing_item.get("estado", "Activo")
 
         if not clean_valor or len(clean_valor) < 3:
             return None, "El nombre de la categoría es obligatorio (mínimo 3 caracteres)."
@@ -534,8 +517,8 @@ class CatalogModel:
         conn = get_db_connection()
         try:
             dup = conn.execute(
-                "SELECT id FROM catalogos WHERE tipo = 'categoria_ticket' AND (lower(valor) = lower(?) OR lower(clave) = lower(?)) AND id != ?;",
-                (clean_valor, clean_clave, cat_id)
+                "SELECT id FROM catalogos WHERE tipo = ? AND (lower(valor) = lower(?) OR lower(clave) = lower(?)) AND id != ?;",
+                (clean_tipo, clean_valor, clean_clave, cat_id)
             ).fetchone()
             if dup:
                 return None, f"Ya existe otra categoría con el nombre '{clean_valor}' o clave '{clean_clave}'."
@@ -550,6 +533,24 @@ class CatalogModel:
         except Exception as e:
             conn.rollback()
             return None, f"Error al actualizar categoría: {str(e)}"
+        finally:
+            conn.close()
+
+    @staticmethod
+    def toggle_status(item_id: int) -> tuple[dict | None, str | None]:
+        """Activa o desactiva un elemento de catálogo conservando referencias históricas en tickets (HU-04)."""
+        conn = get_db_connection()
+        try:
+            row = conn.execute("SELECT estado FROM catalogos WHERE id = ?;", (item_id,)).fetchone()
+            if not row:
+                return None, "Elemento de catálogo no encontrado."
+            nuevo_estado = "Inactivo" if row["estado"] == "Activo" else "Activo"
+            conn.execute("UPDATE catalogos SET estado = ? WHERE id = ?;", (nuevo_estado, item_id))
+            conn.commit()
+            return CatalogModel.get_by_id(item_id), None
+        except Exception as e:
+            conn.rollback()
+            return None, f"Error al actualizar estado del catálogo: {str(e)}"
         finally:
             conn.close()
 

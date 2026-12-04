@@ -159,41 +159,19 @@ def test_historia_usuario_4():
     resp_cat_adm = client.post("/admin/categorias", data={"valor": "Hidráulica Industrial", "clave": "HIDR"}, follow_redirects=False)
     assert resp_cat_adm.status_code == 302
 
-    # Edición de área y categoría (Admin -> 302, Responsable -> 403)
-    res_area_edit_forb = client_tech.post(f"/admin/areas/{area_id}/editar", data={
-        "codigo": "AREA-FAIL",
-        "nombre": "No Permitida",
-        "descripcion": "Intento",
-        "estado": "Activo"
-    }, follow_redirects=False)
-    assert res_area_edit_forb.status_code == 403
-
-    res_area_edit_ok = client.post(f"/admin/areas/{area_id}/editar", data={
-        "codigo": "AREA-TEST-99",
-        "nombre": "Área de Pruebas Editada",
-        "descripcion": "Descripción actualizada",
-        "estado": "Activo"
-    }, follow_redirects=False)
-    assert res_area_edit_ok.status_code == 302
+    # Edición de áreas y categorías (Admin vs no-Admin)
+    resp_area_edit_forb = client_tech.post(f"/admin/areas/{area_id}/editar", data={"codigo": "AREA-TEST-99", "nombre": "Hack", "estado": "Activo"}, follow_redirects=False)
+    assert resp_area_edit_forb.status_code == 403
+    resp_area_edit_ok = client.post(f"/admin/areas/{area_id}/editar", data={"codigo": "AREA-TEST-99", "nombre": "Área de Pruebas Editada", "descripcion": "Desc editada", "estado": "Activo"}, follow_redirects=False)
+    assert resp_area_edit_ok.status_code == 302
     assert AreaModel.get_by_id(area_id)["nombre"] == "Área de Pruebas Editada"
 
-    res_cat_edit_forb = client_tech.post(f"/admin/categorias/{cat_item['id']}/editar", data={
-        "valor": "Cat Fallida",
-        "clave": "FAIL",
-        "descripcion": "Intento",
-        "estado": "Activo"
-    }, follow_redirects=False)
-    assert res_cat_edit_forb.status_code == 403
-
-    res_cat_edit_ok = client.post(f"/admin/categorias/{cat_item['id']}/editar", data={
-        "valor": "Instrumentación y Telemetría",
-        "clave": "INST",
-        "descripcion": "Lazos 4-20mA y HART",
-        "estado": "Activo"
-    }, follow_redirects=False)
-    assert res_cat_edit_ok.status_code == 302
-    assert CatalogModel.get_by_id(cat_item["id"])["valor"] == "Instrumentación y Telemetría"
-    print(" -> PASÓ: CRUD (alta, edición, duplicados, conservación histórica y RBAC) de áreas y categorías verificado.")
+    resp_cat_edit_forb = client_tech.post(f"/admin/categorias/{cat_item['id']}/editar", data={"valor": "HackCat", "estado": "Activo"}, follow_redirects=False)
+    assert resp_cat_edit_forb.status_code == 403
+    resp_cat_edit_ok = client.post(f"/admin/categorias/{cat_item['id']}/editar", data={"valor": "Instrumentación Avanzada", "clave": "INST", "descripcion": "Actualizada", "estado": "Activo"}, follow_redirects=False)
+    assert resp_cat_edit_ok.status_code == 302
+    assert CatalogModel.get_by_id(cat_item["id"])["valor"] == "Instrumentación Avanzada"
+    print(" -> PASÓ: CRUD de categorías, edición de áreas/categorías, prevención de duplicados, conservación histórica y RBAC verificados.")
 
     print("=" * 70)
     print(" TODOS LOS CRITERIOS DE HISTORIA DE USUARIO 4 VERIFICADOS EXITOSAMENTE!")

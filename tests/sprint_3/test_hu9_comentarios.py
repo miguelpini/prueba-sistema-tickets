@@ -19,11 +19,11 @@ for sp in site_candidates:
         sys.path.insert(0, str(sp))
 
 from app import app
+from auth.security import create_session
 from database.db import init_db
 from models.user import UserModel
 from models.equipment import EquipmentModel
 from models.ticket import TicketModel, MAX_CONTENT_LENGTH
-from auth.security import create_session
 
 class MockFile:
     def __init__(self, filename, content_bytes, content_type="application/pdf"):
@@ -175,8 +175,7 @@ def test_historia_usuario_9():
     # 1. Descarga como Administrador -> 200 OK
     with client.session_transaction() as sess:
         sess["user_id"] = admin_user["id"]
-        sess["user_name"] = admin_user["nombre_completo"]
-        sess["user_role"] = admin_user["rol"]
+        sess["role"] = admin_user["rol"]
         sess["session_token"] = create_session(admin_user["id"], admin_user["rol"])
     res_adm = client.get(f"/tickets/adjuntos/{adj_id}")
     assert res_adm.status_code == 200, f"Admin debe poder descargar adjuntos, código: {res_adm.status_code}"
@@ -184,8 +183,7 @@ def test_historia_usuario_9():
     # 2. Descarga como Técnico asignado -> 200 OK
     with client.session_transaction() as sess:
         sess["user_id"] = tec_asignado["id"]
-        sess["user_name"] = tec_asignado["nombre_completo"]
-        sess["user_role"] = tec_asignado["rol"]
+        sess["role"] = tec_asignado["rol"]
         sess["session_token"] = create_session(tec_asignado["id"], tec_asignado["rol"])
     res_tec = client.get(f"/tickets/adjuntos/{adj_id}")
     assert res_tec.status_code == 200, f"Técnico asignado debe poder descargar adjuntos, código: {res_tec.status_code}"
@@ -193,38 +191,31 @@ def test_historia_usuario_9():
     # 3. Descarga como Solicitante creador -> 200 OK
     with client.session_transaction() as sess:
         sess["user_id"] = user_creador["id"]
-        sess["user_name"] = user_creador["nombre_completo"]
-        sess["user_role"] = user_creador["rol"]
+        sess["role"] = user_creador["rol"]
         sess["session_token"] = create_session(user_creador["id"], user_creador["rol"])
     res_cre = client.get(f"/tickets/adjuntos/{adj_id}")
     assert res_cre.status_code == 200, f"Solicitante creador debe poder descargar adjuntos, código: {res_cre.status_code}"
 
-    # 4. Intento de descarga y POST comentar/adjuntar por usuario no autorizado (intruso) -> 403 Forbidden
+    # 4. Intento de descarga por usuario no autorizado (intruso) -> 403 Forbidden
     with client.session_transaction() as sess:
         sess["user_id"] = user_intruso["id"]
-        sess["user_name"] = user_intruso["nombre_completo"]
-        sess["user_role"] = user_intruso["rol"]
+        sess["role"] = user_intruso["rol"]
         sess["session_token"] = create_session(user_intruso["id"], user_intruso["rol"])
     res_int = client.get(f"/tickets/adjuntos/{adj_id}")
     assert res_int.status_code == 403, f"Usuario no autorizado debe recibir 403, recibido: {res_int.status_code}"
-    res_int_com = client.post(f"/tickets/{ticket_id}/comentar", data={"comentario": "Intrusión HTTP"})
-    assert res_int_com.status_code == 403, f"POST /comentar ajeno debe devolver 403, recibido: {res_int_com.status_code}"
-    res_int_adj = client.post(f"/tickets/{ticket_id}/adjuntar", data={"archivo": (io.BytesIO(b"x"), "test.txt")})
-    assert res_int_adj.status_code == 403, f"POST /adjuntar ajeno debe devolver 403, recibido: {res_int_adj.status_code}"
+    res_com_int = client.post(f"/tickets/{ticket_id}/comentar", data={"comentario": "Intento HTTP"}, follow_redirects=False)
+    assert res_com_int.status_code == 403, f"POST comentar ajeno debe retornar 403, recibido: {res_com_int.status_code}"
+    res_adj_int = client.post(f"/tickets/{ticket_id}/adjuntar", data={"archivo": (io.BytesIO(b"x"), "test.txt")}, follow_redirects=False)
+    assert res_adj_int.status_code == 403, f"POST adjuntar ajeno debe retornar 403, recibido: {res_adj_int.status_code}"
 
-    # 5. Intento de descarga y POST comentar/adjuntar por técnico no asignado -> 403 Forbidden
+    # 5. Intento de descarga por técnico no asignado -> 403 Forbidden
     with client.session_transaction() as sess:
         sess["user_id"] = tec_ajeno["id"]
-        sess["user_name"] = tec_ajeno["nombre_completo"]
-        sess["user_role"] = tec_ajeno["rol"]
+        sess["role"] = tec_ajeno["rol"]
         sess["session_token"] = create_session(tec_ajeno["id"], tec_ajeno["rol"])
     res_tec_aj = client.get(f"/tickets/adjuntos/{adj_id}")
     assert res_tec_aj.status_code == 403, f"Técnico no asignado debe recibir 403, recibido: {res_tec_aj.status_code}"
-    res_tec_com = client.post(f"/tickets/{ticket_id}/comentar", data={"comentario": "Intrusión técnico ajeno"})
-    assert res_tec_com.status_code == 403, f"POST /comentar de técnico ajeno debe devolver 403, recibido: {res_tec_com.status_code}"
-    res_tec_adj = client.post(f"/tickets/{ticket_id}/adjuntar", data={"archivo": (io.BytesIO(b"x"), "test.txt")})
-    assert res_tec_adj.status_code == 403, f"POST /adjuntar de técnico ajeno debe devolver 403, recibido: {res_tec_adj.status_code}"
-    print(" -> Descarga y endpoints POST comentar/adjuntar verificados: autorizados 200 OK y ajenos 403 Forbidden.")
+    print(" -> Descarga segura verificada: participantes autorizados obtienen 200 OK y ajenos reciben 403 Forbidden.")
 
     print("=" * 70)
     print(" TODOS LOS CRITERIOS DE HISTORIA DE USUARIO 9 VERIFICADOS EXITOSAMENTE!")

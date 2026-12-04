@@ -66,9 +66,15 @@ CREATE TABLE IF NOT EXISTS tickets (
     area_id INTEGER REFERENCES areas(id),
     ubicacion_equipo TEXT,
     ticket_relacionado_id INTEGER REFERENCES tickets(id),
+    tipo_relacion VARCHAR(50) CHECK(tipo_relacion IS NULL OR tipo_relacion IN ('Duplicado', 'Recurrencia')),
     motivo_reasignacion TEXT,
     motivo_espera TEXT,
     motivo_cancelacion TEXT,
+    tipo_cierre VARCHAR(50) CHECK(tipo_cierre IS NULL OR tipo_cierre IN ('Con Solución', 'Sin Solución')),
+    solucion_detalle TEXT,
+    motivo_sin_solucion TEXT,
+    es_recurrencia INTEGER DEFAULT 0 CHECK(es_recurrencia IN (0, 1)),
+    ticket_origen_recurrencia_id INTEGER REFERENCES tickets(id),
     fecha_inicio_atencion TIMESTAMP,
     fecha_resolucion TIMESTAMP,
     fecha_cierre TIMESTAMP,
@@ -105,6 +111,7 @@ CREATE TABLE IF NOT EXISTS ticket_historial (
     responsable_anterior_id INTEGER REFERENCES usuarios(id),
     responsable_nuevo_id INTEGER REFERENCES usuarios(id),
     motivo_detalle TEXT,
+    tipo_evento VARCHAR(50),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -126,5 +133,9 @@ CREATE INDEX IF NOT EXISTS idx_pg_tickets_area ON tickets(area_id);
 CREATE INDEX IF NOT EXISTS idx_pg_tickets_estado ON tickets(estado);
 CREATE INDEX IF NOT EXISTS idx_pg_tickets_prioridad ON tickets(prioridad);
 CREATE INDEX IF NOT EXISTS idx_pg_tickets_relacionado ON tickets(ticket_relacionado_id);
+CREATE INDEX IF NOT EXISTS idx_pg_tickets_tipo_cierre ON tickets(tipo_cierre);
+CREATE INDEX IF NOT EXISTS idx_pg_tickets_es_recurrencia ON tickets(es_recurrencia);
+CREATE INDEX IF NOT EXISTS idx_pg_tickets_tipo_relacion ON tickets(tipo_relacion);
 CREATE INDEX IF NOT EXISTS idx_pg_historial_ticket ON ticket_historial(ticket_id);
+CREATE INDEX IF NOT EXISTS idx_pg_historial_tipo_evento ON ticket_historial(tipo_evento);
 CREATE INDEX IF NOT EXISTS idx_pg_adjuntos_ticket ON ticket_adjuntos(ticket_id);
